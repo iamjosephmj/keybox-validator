@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keybox Validator — TrickyStore keybox vetting</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --fg:#e6edf3; --dim:#8b949e;
+          --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { background:var(--bg); color:var(--fg); font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;
+         margin:0; padding:32px 16px; }
+  .wrap { max-width:860px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--dim); margin-bottom:24px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:20px; margin-bottom:16px; }
+  textarea { width:100%; min-height:160px; background:#0d1117; color:var(--fg); border:1px solid var(--border);
+             border-radius:6px; padding:10px; font:13px/1.4 monospace; resize:vertical; }
+  input[type=file] { color:var(--dim); margin-top:8px; }
+  button { background:var(--accent); color:#000; border:none; border-radius:6px; padding:10px 22px;
+           font-weight:600; font-size:15px; cursor:pointer; margin-top:12px; }
+  button:disabled { opacity:.4; cursor:default; }
+  .drop { border:2px dashed var(--border); border-radius:8px; padding:24px; text-align:center; color:var(--dim); margin-bottom:12px; }
+  .drop.over { border-color:var(--accent); }
+  .check { border-left:3px solid var(--border); padding:10px 14px; margin:10px 0; background:#0d1117; border-radius:0 6px 6px 0; }
+  .check h3 { margin:0 0 6px; font-size:14px; }
+  .ok   { border-color:var(--ok); }
+  .warn { border-color:var(--warn); }
+  .bad  { border-color:var(--bad); }
+  .verdict { font-size:20px; font-weight:700; padding:16px; border-radius:8px; text-align:center; margin-top:8px; }
+  .v-pass { background:#12261e; color:var(--ok); border:1px solid var(--ok); }
+  .v-fail { background:#2d1517; color:var(--bad); border:1px solid var(--bad); }
+  .muted { color:var(--dim); font-size:13px; }
+  a { color:var(--accent); }
+  .statusrow { display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔑 Keybox Validator</h1>
+  <div class="sub">Vet an Android <code>keybox.xml</code> against the December 2026 Play Integrity checks —
+  <b>100% client-side</b>. Your keybox (and its private keys) never leave your browser.</div>
+
+  <div class="card">
+    <div class="drop" id="drop">Drop <b>keybox.xml</b> here, or paste its contents below</div>
+    <textarea id="kbin" placeholder="&lt;AndroidAttestation&gt; …&lt;/AndroidAttestation&gt;"></textarea>
+    <input type="file" id="file" accept=".xml,.txt">
+    <div class="statusrow">
+      <button id="go">Validate</button>
+      <span id="statusage" class="muted"></span>
+    </div>
+  </div>
+
+  <div id="results"></div>
+
+  <div class="card muted">
+    <b>What is checked</b><br>
+    [1] Certificate chain validity window (rented keyboxes expire fast)<br>
+    [2] Every serial against Google's attestation revocation list (<a
+        href="https://android.googleapis.com/attestation/status" target="_blank">source</a>, mirrored here daily by a GitHub Action)<br>
+    [3] Presence of the KeyDescription attestation extension (2.1.17)<br>
+    [4] RKP provisioning metadata (2.1.30) — harvested OEM vs your claim, and APPROVED / NOT_APPROVED status.
+    A leaf cert marked <code>NOT_APPROVED</code> or harvested from an OEM that mismatches your claimed fingerprint
+    fails the new server-side check → only BASIC integrity.<br><br>
+    No data leaves this page. Revocation mirror updates daily via GitHub Actions.
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let STATUS = null, STATUS_DATE = null;
+
+async function loadStatus() {
+  try {
+    const r = await fetch('status.json', {cache:'no-store'});
+    if (!r.ok) throw new Error(r.status);
+    STATUS = await r.json();
+    STATUS_DATE = new Date(r.headers.get('last-modified') || Date.now());
+    let d = 'revocation mirror loaded';
+    try { const s = await (await fetch('status-last-updated.txt', {cache:'no-store'})).text();
+          if (s.trim()) d = 'mirror updated: ' + s.trim(); } catch(e){}
+    $('statusage').textContent = d;
+  } catch (e) {
+    $('statusage').textContent = '⚠️ revocation mirror unavailable — checks [2] skipped';
+  }
+}
+
+/* ---------- minimal DER walker ---------- */
+function der(buf) {
+  let o = 0;
+  function tlv(expect) {
+    const tag = buf[o]; const c0 = buf[o+1];
+    let len, hdr;
+    if (c0 & 0x80) { const n = c0 & 0x7f; len = 0;
+      for (let k=0;k<n;k++) len = len*256 + buf[o+2+k];
+      hdr = 2 + n;
+    } else { len = c0; hdr = 2; }
+    if (expect !== undefined && tag !== expect) throw new Error('DER tag '+tag+' != '+expect);
+    const val = buf.subarray(o+hdr, o+hdr+len);
+    o += hdr + len;
+    return { tag, val };
+  }
+  return { tlv, pos: () => o, seek: p => { o = p; } };
+}
+function oidBytes(arr) {
+  const a = Array.from(arr);
+  const first = a[0] < 80 ? Math.floor(a[0] / 40) : 2;
+  const second = a[0] < 80 ? a[0] % 40 : a[0] - 80;
+  const parts = [first, second];
+  let val = 0;
+  for (let i = 1; i < a.length; i++) {
+    val = (val << 7) | (a[i] & 0x7f);
+    if (!(a[i] & 0x80)) { parts.push(val); val = 0; }
+  }
+  return parts.join('.');
+}
+function derDate(bytes) {
+  const s = new TextDecoder().decode(bytes);
+  if (s.includes('Z') && s.length === 13) { // UTCTime YYMMDDHHMMSSZ
+    const y = parseInt(s.slice(0,2)); const yy = y >= 50 ? 1900+y : 2000+y;
+    return new Date(Date.UTC(yy, +s.slice(2,4)-1, +s.slice(4,6), +s.slice(6,8), +s.slice(8,10), +s.slice(10,12)));
+  }
+  return new Date(s.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z?$/, '$1-$2-$3T$4:$5:$6Z'));
+}
+
+function parseCert(derBytes) {
+  const top = der(derBytes);
+  const certSeq = top.tlv(0x30);               // Certificate SEQUENCE
+  const tbsBytes = certSeq.val;                // its FIRST child = TBSCertificate
+  const w = der(certSeq.val); w.seek(0);
+  const tbs = w.tlv(0x30);                     // first child = TBSCertificate
+  const tw = der(tbs.val); tw.seek(0);         // now walk TBS children
+  let serial = null, notBefore = null, notAfter = null, extensions = [];
+  let seqCount = 0, sawVersion = false;
+  while (tw.pos() < tbs.val.length) {
+    const before = tw.pos();
+    const t = tw.tlv();
+    if (t.tag === 0xa0 && !sawVersion) sawVersion = true;       // [0] explicit version
+    else if (t.tag === 0x02 && !sawVersion) { serial = t.val; } // (defensive) bare serial
+    else if (t.tag === 0x02 && sawVersion) serial = t.val;      // serialNumber
+    else if (t.tag === 0x30) seqCount++;                        // sigAlg, issuer, validity, subject, spki
+    else if (t.tag === 0xa3) {                                  // [3] extensions
+      const seqw = der(t.val);
+      const exts = seqw.tlv(0x30);              // Extensions SEQUENCE
+      const ew = der(exts.val); ew.seek(0);
+      while (ew.pos() < exts.val.length) {
+        const ext = ew.tlv(0x30);
+        const parts = der(ext.val); parts.seek(0);
+        const oid = parts.tlv(0x06);
+        let osVal = null;
+        while (parts.pos() < ext.val.length) {
+          const p = parts.tlv();
+          if (p.tag === 0x04) osVal = p.val;
+        }
+        extensions.push({ oid: oidBytes(oid.val), value: osVal });
+      }
+    }
+    // validity is the 3rd SEQUENCE (sigAlg=1st, issuer=2nd)
+    if (t.tag === 0x30 && seqCount === 3) {
+      const v = der(t.val);
+      notBefore = derDate(v.tlv().val);
+      notAfter  = derDate(v.tlv().val);
+    }
+    if (tw.pos() <= before) throw new Error('DER walk stalled');
+  }
+  if (serial === null) throw new Error('serial not found');
+  return { serial, notBefore, notAfter, extensions };
+}
+
+/* ---------- CBOR text strings ---------- */
+function cborTexts(raw) {
+  const out = []; let i = 0;
+  while (i < raw.length) {
+    const b = raw[i];
+    if (b >= 0x60 && b <= 0x77) { const n = b & 0x1f;
+      if (i+1+n <= raw.length) { out.push(new TextDecoder().decode(raw.slice(i+1, i+1+n))); i += 1+n; continue; } }
+    else if (b === 0x78) { const n = raw[i+1];
+      if (i+2+n <= raw.length) { out.push(new TextDecoder().decode(raw.slice(i+2, i+2+n))); i += 2+n; continue; } }
+    i++;
+  }
+  return out;
+}
+const extHex = arr => Array.from(arr).map(b => b.toString(16).padStart(2,'0')).join('');
+const KNOWN_OEMS = ['xiaomi','google','samsung','oneplus','huawei','motorola','hmd global','sony','oppo','vivo','realme','asus','nothing','honor','lenovo'];
+
+/* ---------- validation ---------- */
+function validate(xmlText) {
+  const res = $('results'); res.innerHTML = '';
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) { fail('Not valid XML'); return; }
+  const box = doc.querySelector('Keybox');
+  if (!box) { fail('No <Keybox> element — is this an AndroidAttestation file?'); return; }
+  const deviceId = box.getAttribute('DeviceID');
+  const certPems = [...doc.querySelectorAll('Certificate')].map(c => c.textContent.trim());
+  const alg = doc.querySelector('Key')?.getAttribute('algorithm') || '?';
+
+  const certs = [];
+  for (const p of certPems) {
+    const b64 = p.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+    const raw = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
+    try { certs.push(parseCert(raw)); } catch(e) { return fail('Certificate parse error: ' + e.message); }
+  }
+  if (!certs.length) return fail('No certificates found');
+  const leaf = certs[0];
+
+  const add = (cls, title, body) => {
+    const div = document.createElement('div');
+    div.className = 'check ' + cls;
+    div.innerHTML = `<h3>${title}</h3><div>${body}</div>`;
+    res.appendChild(div);
+  };
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+  // [1]
+  const days = (leaf.notAfter - Date.now()) / 86400000;
+  const expired = days <= 0;
+  add(expired ? 'bad' : (days < 3 ? 'warn' : 'ok'),
+      `[1] Chain validity ${expired ? '— EXPIRED' : ''}`,
+      `Algorithm: <b>${esc(alg)}</b> · DeviceID: <b>${esc(deviceId)}</b><br>` +
+      `leaf: ${esc(leaf.notBefore.toISOString().slice(0,10))} → <b>${esc(leaf.notAfter.toISOString().slice(0,10))}</b> ` +
+      `(${expired ? 'EXPIRED' : days.toFixed(1) + ' days left'})<br>` +
+      certs.slice(1).map((c,i)=>`chain[${i+1}]: ${esc(c.subject)} (issuer: ${esc(c.issuer)})`).join('<br>'));
+
+  // [2]
+  let revHit = null;
+  if (STATUS && STATUS.entries) {
+    for (const c of certs) {
+      const hit = STATUS.entries[extHex(c.serial).replace(/^00/, '')];
+      if (hit) { revHit = hit; break; }
+    }
+    add(revHit ? 'bad' : 'ok', '[2] Google revocation list',
+        revHit ? `❌ REVOKED — ${esc(revHit.status)} (${esc(revHit.reason||'')})` :
+        `✓ none of the ${certs.length} serials are revoked (${Object.keys(STATUS.entries).length} entries checked)`);
+  } else {
+    add('warn', '[2] Google revocation list', 'mirror unavailable — skipped');
+  }
+
+  // [3]
+  const hasAtt = leaf.extensions.some(e => e.oid === '1.3.6.1.4.1.11129.2.1.17');
+  add(hasAtt ? 'ok' : 'warn', '[3] KeyDescription attestation extension (2.1.17)',
+      hasAtt ? '✓ present' : '⚠️ absent (common on RKP-provisioned leaves)');
+
+  // [4]
+  const meta = leaf.extensions.find(e => e.oid === '1.3.6.1.4.1.11129.2.1.30');
+  let fatal = expired || !!revHit;
+  let metaMsg, metaCls = 'ok';
+  if (!meta) {
+    metaMsg = 'no RKP metadata extension (classic factory keybox) — the Dec 2026 metadata check does not apply';
+  } else {
+    const texts = cborTexts(meta.value);
+    const oem = texts.find(t => KNOWN_OEMS.includes(t.toLowerCase()));
+    const approved = texts.some(t => t.toUpperCase() === 'APPROVED');
+    const notApproved = texts.some(t => t.toUpperCase() === 'NOT_APPROVED');
+    metaMsg = `metadata strings: <code>${esc(texts.join(', '))}</code><br>` +
+      (oem ? `⚠️ harvested from OEM: <b>${esc(oem)}</b> — must match your claimed pif.prop MANUFACTURER<br>` : '') +
+      (notApproved ? '❌ status: <b>NOT_APPROVED</b> — fails the new server-side check' :
+       approved ? '✓ status: APPROVED' : '? no explicit approval status');
+    if (notApproved) { metaCls = 'bad'; fatal = true; }
+    else if (oem) metaCls = 'warn';
+  }
+  add(metaCls, '[4] RKP provisioning metadata (Dec 2026 check)', metaMsg);
+
+  // verdict
+  const v = document.createElement('div');
+  v.className = 'verdict ' + (fatal ? 'v-fail' : 'v-pass');
+  v.textContent = fatal ? '❌ This keybox will NOT pass DEVICE/STRONG integrity' :
+                  '✅ This keybox looks viable — worth testing on-device';
+  res.appendChild(v);
+}
+function fail(msg) {
+  $('results').innerHTML = `<div class="check bad"><h3>❌ ${msg}</h3></div>`;
+}
+
+$('go').onclick = () => { const t = $('kbin').value.trim(); if (t) validate(t); };
+$('file').onchange = e => { const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { $('kbin').value = r.result; validate(r.result); }; r.readAsText(f); };
+const dz = $('drop');
+dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };
+dz.ondragleave = () => dz.classList.remove('over');
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over');
+  const f = e.dataTransfer.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { $('kbin').value = r.result; validate(r.result); }; r.readAsText(f); };
+loadStatus();
+</script>
+</body>
+</html>
