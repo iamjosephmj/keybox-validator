@@ -3,90 +3,235 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Keybox Validator — TrickyStore keybox vetting</title>
+<title>Keybox Spectrograph — certificate chain analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --fg:#e6edf3; --dim:#8b949e;
-          --ok:#3fb950; --warn:#d29922; --bad:#f85149; --accent:#58a6ff; }
-  * { box-sizing:border-box; }
-  body { background:var(--bg); color:var(--fg); font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;
-         margin:0; padding:32px 16px; }
-  .wrap { max-width:860px; margin:0 auto; }
-  h1 { font-size:22px; margin:0 0 4px; }
-  .sub { color:var(--dim); margin-bottom:24px; }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:20px; margin-bottom:16px; }
-  textarea { width:100%; min-height:160px; background:#0d1117; color:var(--fg); border:1px solid var(--border);
-             border-radius:6px; padding:10px; font:13px/1.4 monospace; resize:vertical; }
-  input[type=file] { color:var(--dim); margin-top:8px; }
-  button { background:var(--accent); color:#000; border:none; border-radius:6px; padding:10px 22px;
-           font-weight:600; font-size:15px; cursor:pointer; margin-top:12px; }
-  button:disabled { opacity:.4; cursor:default; }
-  .drop { border:2px dashed var(--border); border-radius:8px; padding:24px; text-align:center; color:var(--dim); margin-bottom:12px; }
-  .drop.over { border-color:var(--accent); }
-  .check { border-left:3px solid var(--border); padding:10px 14px; margin:10px 0; background:#0d1117; border-radius:0 6px 6px 0; }
-  .check h3 { margin:0 0 6px; font-size:14px; }
-  .ok   { border-color:var(--ok); }
-  .warn { border-color:var(--warn); }
-  .bad  { border-color:var(--bad); }
-  .verdict { font-size:20px; font-weight:700; padding:16px; border-radius:8px; text-align:center; margin-top:8px; }
-  .v-pass { background:#12261e; color:var(--ok); border:1px solid var(--ok); }
-  .v-fail { background:#2d1517; color:var(--bad); border:1px solid var(--bad); }
-  .muted { color:var(--dim); font-size:13px; }
-  a { color:var(--accent); }
-  .statusrow { display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  :root {
+    --void: #0a0e14;
+    --panel: #10161f;
+    --panel-edge: #1d2633;
+    --amber: #ffb454;
+    --amber-dim: #a97e3f;
+    --cyan: #39d0c3;
+    --red: #ff5c57;
+    --fg: #dde6ef;
+    --dim: #6e7f91;
+    --rail: #26313f;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--void); }
+  body {
+    margin: 0; padding: 24px 16px 64px;
+    background:
+      radial-gradient(1100px 500px at 50% -10%, #101a26 0%, var(--void) 60%),
+      var(--void);
+    color: var(--fg);
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+
+  /* ── instrument header ── */
+  header.bar {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    border: 1px solid var(--panel-edge);
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    background: linear-gradient(180deg, #131c28, var(--panel));
+    padding: 14px 20px 12px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .glyph { color: var(--amber); font-family: 'IBM Plex Mono', monospace; font-size: 18px; }
+  .brand h1 { font-size: 17px; font-weight: 700; letter-spacing: .04em; margin: 0; }
+  .brand .ver { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--dim); }
+  .tele { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--dim); text-align: right; }
+  .tele .live { color: var(--cyan); }
+
+  /* ── console ── */
+  .console {
+    border: 1px solid var(--panel-edge); border-top: none;
+    background: var(--panel);
+    padding: 20px;
+  }
+  .drop {
+    border: 1px dashed #2a3646; border-radius: 8px;
+    padding: 26px 16px; text-align: center;
+    color: var(--dim); font-size: 14px;
+    cursor: pointer; transition: border-color .15s, color .15s;
+  }
+  .drop.over { border-color: var(--amber); color: var(--amber); }
+  textarea {
+    width: 100%; min-height: 150px; margin-top: 12px;
+    background: #0a0f16; color: #c9d6e3;
+    border: 1px solid var(--panel-edge); border-radius: 6px;
+    padding: 12px; font: 12px/1.5 'IBM Plex Mono', monospace;
+    resize: vertical; outline: none;
+  }
+  textarea:focus { border-color: var(--amber-dim); }
+  .runrow { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+  button.run {
+    font-family: 'Space Grotesk', sans-serif;
+    background: var(--amber); color: #1a1206;
+    border: none; border-radius: 6px;
+    padding: 11px 26px; font-size: 15px; font-weight: 700;
+    cursor: pointer; letter-spacing: .02em;
+  }
+  button.run:hover { background: #ffc472; }
+  button.run:disabled { opacity: .45; cursor: default; }
+  button.run:focus-visible, .drop:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .mirrornote { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--dim); }
+
+  /* ── chain rail ── */
+  .stage { border: 1px solid var(--panel-edge); border-top: none; background: #0b1017; padding: 22px 20px; position: relative; overflow: hidden; }
+  .stage-label { font-size: 12px; color: var(--dim); margin-bottom: 14px; letter-spacing: .02em; }
+  .rail { position: relative; margin-left: 9px; }
+  .rail::before {
+    content: ''; position: absolute; left: 0; top: 8px; bottom: 8px;
+    width: 1px; background: var(--rail);
+  }
+  .beam {
+    position: absolute; left: -2px; width: 5px; height: 40px; top: -50px;
+    background: linear-gradient(180deg, transparent, var(--amber) 45%, var(--amber) 55%, transparent);
+    filter: drop-shadow(0 0 6px rgba(255,180,84,.7));
+    opacity: 0;
+  }
+  .scanning .beam { opacity: 1; animation: sweep var(--scan-dur, 1.4s) linear forwards; }
+  @keyframes sweep { from { top: -50px; } to { top: 105%; } }
+  .node {
+    position: relative; display: flex; align-items: center; gap: 14px;
+    padding: 9px 0 9px 30px;
+    opacity: .28; transition: opacity .3s;
+  }
+  .node::before {
+    content: ''; position: absolute; left: -8px; top: 50%; margin-top: -5px;
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--void); border: 2px solid var(--rail);
+    transition: background .25s, border-color .25s, box-shadow .25s;
+  }
+  .node.resolved { opacity: 1; }
+  .node.resolved::before { border-color: var(--amber); background: var(--amber); box-shadow: 0 0 8px rgba(255,180,84,.55); }
+  .node.revoked.resolved::before { border-color: var(--red); background: var(--red); box-shadow: 0 0 8px rgba(255,92,87,.55); }
+  .node .who { min-width: 0; }
+  .node .cn { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--fg); }
+  .node .role { font-size: 11px; color: var(--dim); letter-spacing: .03em; }
+  .node .serial { margin-left: auto; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--dim); white-space: nowrap; }
+  .node .st { margin-left: 12px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; }
+  .node .st.ok { color: var(--cyan); }
+  .node .st.bad { color: var(--red); }
+
+  /* ── registers ── */
+  .registers { border: 1px solid var(--panel-edge); border-top: none; background: var(--panel); padding: 6px 20px 10px; }
+  .register {
+    display: flex; align-items: baseline; gap: 12px;
+    padding: 10px 0; border-bottom: 1px solid #141d28;
+    opacity: .28; transition: opacity .3s;
+  }
+  .register:last-child { border-bottom: none; }
+  .register.resolved { opacity: 1; }
+  .regname { min-width: 190px; font-size: 13px; color: var(--dim); }
+  .leader { flex: 1; border-bottom: 1px dotted #22303f; transform: translateY(-4px); }
+  .regval { font-family: 'IBM Plex Mono', monospace; font-size: 13px; text-align: right; }
+  .regval.ok { color: var(--cyan); }
+  .regval.warn { color: var(--amber); }
+  .regval.bad { color: var(--red); }
+  .regval.neutral { color: var(--dim); }
+
+  /* ── verdict ── */
+  .verdict {
+    border: 1px solid var(--panel-edge); border-top: none;
+    border-radius: 0 0 10px 10px;
+    background: var(--panel);
+    padding: 18px 20px; text-align: center;
+    font-size: 17px; font-weight: 700; letter-spacing: .02em;
+    min-height: 58px; display: flex; align-items: center; justify-content: center;
+  }
+  .verdict.pass { color: var(--cyan); border-color: #1d4a45; box-shadow: inset 0 0 30px rgba(57,208,195,.06); }
+  .verdict.fail { color: var(--red); border-color: #5a2624; box-shadow: inset 0 0 30px rgba(255,92,87,.06); }
+  .verdict:empty::before { content: '· · ·'; color: var(--dim); font-family: 'IBM Plex Mono', monospace; font-weight: 400; }
+
+  /* ── footer ── */
+  footer { margin-top: 22px; font-size: 12.5px; color: var(--dim); line-height: 1.6; }
+  footer b { color: var(--fg); font-weight: 500; }
+  footer a { color: var(--amber-dim); }
+  footer a:hover { color: var(--amber); }
+  .hide { display: none !important; }
+
+  @media (max-width: 620px) {
+    .regname { min-width: 128px; }
+    .node .serial { display: none; }
+    header.bar { flex-direction: column; gap: 4px; }
+    .tele { text-align: left; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scanning .beam { display: none; }
+    .node, .register { transition: none; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>🔑 Keybox Validator</h1>
-  <div class="sub">Vet an Android <code>keybox.xml</code> against the December 2026 Play Integrity checks —
-  <b>100% client-side</b>. Your keybox (and its private keys) never leave your browser.</div>
-
-  <div class="card">
-    <div class="drop" id="drop">Drop <b>keybox.xml</b> here, or paste its contents below</div>
-    <textarea id="kbin" placeholder="&lt;AndroidAttestation&gt; …&lt;/AndroidAttestation&gt;"></textarea>
-    <input type="file" id="file" accept=".xml,.txt">
-    <div class="statusrow">
-      <button id="go">Validate</button>
-      <span id="statusage" class="muted"></span>
+  <header class="bar">
+    <div class="brand">
+      <span class="glyph" aria-hidden="true">▞</span>
+      <h1>Keybox Spectrograph</h1>
+      <span class="ver">kv-1.1 · client-side</span>
     </div>
-  </div>
+    <div class="tele">
+      <div><span class="live">●</span> <span id="clock">--:--:--</span> UTC</div>
+      <div id="mirror">revocation mirror: loading…</div>
+    </div>
+  </header>
 
-  <div id="results"></div>
+  <section class="console">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Drop keybox.xml here">Drop <b>keybox.xml</b> here — or paste below</div>
+    <textarea id="kbin" spellcheck="false" placeholder="&lt;AndroidAttestation&gt; …" aria-label="keybox XML contents"></textarea>
+    <input type="file" id="file" accept=".xml,.txt" class="mono hide" aria-label="choose keybox file">
+    <div class="runrow">
+      <button class="run" id="go">Run diagnostic</button>
+      <span class="mirrornote" id="statusage"></span>
+    </div>
+  </section>
 
-  <div class="card muted">
-    <b>What is checked</b><br>
-    [1] Certificate chain validity window (rented keyboxes expire fast)<br>
-    [2] Every serial against Google's attestation revocation list (<a
-        href="https://android.googleapis.com/attestation/status" target="_blank">source</a>, mirrored here daily by a GitHub Action)<br>
-    [3] Presence of the KeyDescription attestation extension (2.1.17)<br>
-    [4] RKP provisioning metadata (2.1.30) — harvested OEM vs your claim, and APPROVED / NOT_APPROVED status.
-    A leaf cert marked <code>NOT_APPROVED</code> or harvested from an OEM that mismatches your claimed fingerprint
-    fails the new server-side check → only BASIC integrity.<br><br>
-    No data leaves this page. Revocation mirror updates daily via GitHub Actions.
-  </div>
+  <section class="stage hide" id="stage" aria-label="certificate chain">
+    <div class="stage-label">certificate chain — leaf to root</div>
+    <div class="rail" id="rail">
+      <div class="beam" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="registers hide" id="registers" aria-label="check results">
+    <div class="register" id="reg-validity">
+      <span class="regname">Validity window</span><span class="leader"></span><span class="regval mono neutral">—</span>
+    </div>
+    <div class="register" id="reg-revocation">
+      <span class="regname">Revocation list</span><span class="leader"></span><span class="regval mono neutral">—</span>
+    </div>
+    <div class="register" id="reg-attest">
+      <span class="regname">Attestation extension</span><span class="leader"></span><span class="regval mono neutral">—</span>
+    </div>
+    <div class="register" id="reg-rkp">
+      <span class="regname">Provisioning metadata</span><span class="leader"></span><span class="regval mono neutral">—</span>
+    </div>
+  </section>
+
+  <div class="verdict" id="verdict" role="status" aria-live="polite"></div>
+
+  <footer>
+    <b>Everything runs in this page.</b> A keybox holds private keys — they are never uploaded.
+    The only network request is this mirror of Google’s attestation revocation list, refreshed daily by
+    a GitHub Action (<a href="https://android.googleapis.com/attestation/status" target="_blank" rel="noopener">live source</a>).<br>
+    Checks: chain validity · revocation serials · attestation extension 2.1.17 ·
+    RKP provisioning metadata 2.1.30 — harvested-OEM match and APPROVED status.
+    A leaf marked <span class="mono">NOT_APPROVED</span> fails Google’s server-side verification:
+    expect BASIC integrity only, whatever the module configuration.
+  </footer>
 </div>
 
 <script>
 'use strict';
-const $ = id => document.getElementById(id);
-let STATUS = null, STATUS_DATE = null;
-
-async function loadStatus() {
-  try {
-    const r = await fetch('status.json', {cache:'no-store'});
-    if (!r.ok) throw new Error(r.status);
-    STATUS = await r.json();
-    STATUS_DATE = new Date(r.headers.get('last-modified') || Date.now());
-    let d = 'revocation mirror loaded';
-    try { const s = await (await fetch('status-last-updated.txt', {cache:'no-store'})).text();
-          if (s.trim()) d = 'mirror updated: ' + s.trim(); } catch(e){}
-    $('statusage').textContent = d;
-  } catch (e) {
-    $('statusage').textContent = '⚠️ revocation mirror unavailable — checks [2] skipped';
-  }
-}
-
-/* ---------- minimal DER walker ---------- */
 function der(buf) {
   let o = 0;
   function tlv(expect) {
@@ -103,6 +248,16 @@ function der(buf) {
   }
   return { tlv, pos: () => o, seek: p => { o = p; } };
 }
+
+function derDate(bytes) {
+  const s = new TextDecoder().decode(bytes);
+  if (s.includes('Z') && s.length === 13) { // UTCTime YYMMDDHHMMSSZ
+    const y = parseInt(s.slice(0,2)); const yy = y >= 50 ? 1900+y : 2000+y;
+    return new Date(Date.UTC(yy, +s.slice(2,4)-1, +s.slice(4,6), +s.slice(6,8), +s.slice(8,10), +s.slice(10,12)));
+  }
+  return new Date(s.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z?$/, '$1-$2-$3T$4:$5:$6Z'));
+}
+
 function oidBytes(arr) {
   const a = Array.from(arr);
   const first = a[0] < 80 ? Math.floor(a[0] / 40) : 2;
@@ -114,14 +269,6 @@ function oidBytes(arr) {
     if (!(a[i] & 0x80)) { parts.push(val); val = 0; }
   }
   return parts.join('.');
-}
-function derDate(bytes) {
-  const s = new TextDecoder().decode(bytes);
-  if (s.includes('Z') && s.length === 13) { // UTCTime YYMMDDHHMMSSZ
-    const y = parseInt(s.slice(0,2)); const yy = y >= 50 ? 1900+y : 2000+y;
-    return new Date(Date.UTC(yy, +s.slice(2,4)-1, +s.slice(4,6), +s.slice(6,8), +s.slice(8,10), +s.slice(10,12)));
-  }
-  return new Date(s.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z?$/, '$1-$2-$3T$4:$5:$6Z'));
 }
 
 function parseCert(derBytes) {
@@ -168,7 +315,6 @@ function parseCert(derBytes) {
   return { serial, notBefore, notAfter, extensions };
 }
 
-/* ---------- CBOR text strings ---------- */
 function cborTexts(raw) {
   const out = []; let i = 0;
   while (i < raw.length) {
@@ -181,106 +327,207 @@ function cborTexts(raw) {
   }
   return out;
 }
-const extHex = arr => Array.from(arr).map(b => b.toString(16).padStart(2,'0')).join('');
-const KNOWN_OEMS = ['xiaomi','google','samsung','oneplus','huawei','motorola','hmd global','sony','oppo','vivo','realme','asus','nothing','honor','lenovo'];
 
-/* ---------- validation ---------- */
+function extHex(arr) { return Array.from(arr).map(b => b.toString(16).padStart(2,"0")).join(""); }
+
+/* ── instrument chrome ── */
+function tickClock() {
+  const el = document.getElementById('clock');
+  if (el) el.textContent = new Date().toISOString().slice(11, 19);
+}
+setInterval(tickClock, 1000); tickClock();
+
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let STATUS = null;
+
+async function loadStatus() {
+  try {
+    const r = await fetch('status.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    STATUS = await r.json();
+    let when = '';
+    try {
+      const s = await (await fetch('status-last-updated.txt', { cache: 'no-store' })).text();
+      if (s.trim()) when = ' · updated ' + s.trim();
+    } catch (e) {}
+    document.getElementById('mirror').textContent = 'revocation mirror: ' +
+      Object.keys(STATUS.entries).length + ' entries' + when;
+    document.getElementById('statusage').textContent = 'mirror ready' + when;
+  } catch (e) {
+    document.getElementById('mirror').textContent = 'revocation mirror: offline';
+    document.getElementById('statusage').textContent = '⚠ mirror offline — revocation check will be skipped';
+  }
+}
+
+/* ── helpers for rendering ── */
+function cnOf(subject) {
+  const m = /CN\s*=\s*([^,]+)/.exec(subject || '');
+  return m ? m[1].trim() : (subject || 'unknown');
+}
+function shortSerial(serialHex) { return serialHex.replace(/^00/, '').slice(0, 10) + '…'; }
+function setReg(id, cls, htmlText) {
+  const el = document.getElementById(id);
+  const val = el.querySelector('.regval');
+  val.className = 'regval mono ' + cls;
+  val.innerHTML = htmlText;
+  el.classList.add('resolved');
+}
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+/* ── validation ── */
 function validate(xmlText) {
-  const res = $('results'); res.innerHTML = '';
-  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-  if (doc.querySelector('parsererror')) { fail('Not valid XML'); return; }
-  const box = doc.querySelector('Keybox');
-  if (!box) { fail('No <Keybox> element — is this an AndroidAttestation file?'); return; }
-  const deviceId = box.getAttribute('DeviceID');
-  const certPems = [...doc.querySelectorAll('Certificate')].map(c => c.textContent.trim());
-  const alg = doc.querySelector('Key')?.getAttribute('algorithm') || '?';
+  const stage = document.getElementById('stage');
+  const registers = document.getElementById('registers');
+  const verdict = document.getElementById('verdict');
+  verdict.className = 'verdict'; verdict.textContent = '';
+  registers.className = 'registers hide';
+  stage.className = 'stage hide';
+  document.querySelectorAll('.register').forEach(r => r.classList.remove('resolved'));
+  document.getElementById('rail').querySelectorAll('.node').forEach(n => n.remove());
+  document.getElementById('go').disabled = true;
 
-  const certs = [];
-  for (const p of certPems) {
-    const b64 = p.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
-    const raw = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
-    try { certs.push(parseCert(raw)); } catch(e) { return fail('Certificate parse error: ' + e.message); }
+  let certs, deviceId, alg;
+  try {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('the text is not well-formed XML');
+    const box = doc.querySelector('Keybox');
+    if (!box) throw new Error('no <Keybox> element — is this an AndroidAttestation file?');
+    deviceId = box.getAttribute('DeviceID') || '?';
+    alg = doc.querySelector('Key')?.getAttribute('algorithm') || '?';
+    const pems = [...doc.querySelectorAll('Certificate')].map(c => c.textContent.trim());
+    if (!pems.length) throw new Error('the keybox contains no certificates');
+    certs = pems.map(b64 => {
+      const b = b64.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+      return parseCert(Uint8Array.from(atob(b), ch => ch.charCodeAt(0)));
+    });
+  } catch (e) {
+    document.getElementById('go').disabled = false;
+    verdict.className = 'verdict fail';
+    verdict.textContent = 'Parse error — ' + e.message;
+    return;
   }
-  if (!certs.length) return fail('No certificates found');
+
   const leaf = certs[0];
-
-  const add = (cls, title, body) => {
-    const div = document.createElement('div');
-    div.className = 'check ' + cls;
-    div.innerHTML = `<h3>${title}</h3><div>${body}</div>`;
-    res.appendChild(div);
-  };
-  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
-
-  // [1]
   const days = (leaf.notAfter - Date.now()) / 86400000;
-  const expired = days <= 0;
-  add(expired ? 'bad' : (days < 3 ? 'warn' : 'ok'),
-      `[1] Chain validity ${expired ? '— EXPIRED' : ''}`,
-      `Algorithm: <b>${esc(alg)}</b> · DeviceID: <b>${esc(deviceId)}</b><br>` +
-      `leaf: ${esc(leaf.notBefore.toISOString().slice(0,10))} → <b>${esc(leaf.notAfter.toISOString().slice(0,10))}</b> ` +
-      `(${expired ? 'EXPIRED' : days.toFixed(1) + ' days left'})<br>` +
-      certs.slice(1).map((c,i)=>`chain[${i+1}]: ${esc(c.subject)} (issuer: ${esc(c.issuer)})`).join('<br>'));
-
-  // [2]
-  let revHit = null;
-  if (STATUS && STATUS.entries) {
-    for (const c of certs) {
-      const hit = STATUS.entries[extHex(c.serial).replace(/^00/, '')];
-      if (hit) { revHit = hit; break; }
-    }
-    add(revHit ? 'bad' : 'ok', '[2] Google revocation list',
-        revHit ? `❌ REVOKED — ${esc(revHit.status)} (${esc(revHit.reason||'')})` :
-        `✓ none of the ${certs.length} serials are revoked (${Object.keys(STATUS.entries).length} entries checked)`);
-  } else {
-    add('warn', '[2] Google revocation list', 'mirror unavailable — skipped');
-  }
-
-  // [3]
-  const hasAtt = leaf.extensions.some(e => e.oid === '1.3.6.1.4.1.11129.2.1.17');
-  add(hasAtt ? 'ok' : 'warn', '[3] KeyDescription attestation extension (2.1.17)',
-      hasAtt ? '✓ present' : '⚠️ absent (common on RKP-provisioned leaves)');
-
-  // [4]
   const meta = leaf.extensions.find(e => e.oid === '1.3.6.1.4.1.11129.2.1.30');
-  let fatal = expired || !!revHit;
-  let metaMsg, metaCls = 'ok';
-  if (!meta) {
-    metaMsg = 'no RKP metadata extension (classic factory keybox) — the Dec 2026 metadata check does not apply';
-  } else {
-    const texts = cborTexts(meta.value);
-    const oem = texts.find(t => KNOWN_OEMS.includes(t.toLowerCase()));
-    const approved = texts.some(t => t.toUpperCase() === 'APPROVED');
-    const notApproved = texts.some(t => t.toUpperCase() === 'NOT_APPROVED');
-    metaMsg = `metadata strings: <code>${esc(texts.join(', '))}</code><br>` +
-      (oem ? `⚠️ harvested from OEM: <b>${esc(oem)}</b> — must match your claimed pif.prop MANUFACTURER<br>` : '') +
-      (notApproved ? '❌ status: <b>NOT_APPROVED</b> — fails the new server-side check' :
-       approved ? '✓ status: APPROVED' : '? no explicit approval status');
-    if (notApproved) { metaCls = 'bad'; fatal = true; }
-    else if (oem) metaCls = 'warn';
-  }
-  add(metaCls, '[4] RKP provisioning metadata (Dec 2026 check)', metaMsg);
+  const hasAtt = leaf.extensions.some(e => e.oid === '1.3.6.1.4.1.11129.2.1.17');
+  const metaTexts = meta ? cborTexts(meta.value) : [];
+  const oem = metaTexts.find(t => /^xiaomi$/i.test(t) || /^(google|samsung|oneplus|huawei|motorola|sony|oppo|vivo|realme|asus|nothing|honor|lenovo)$/i.test(t));
+  const notApproved = metaTexts.some(t => t.toUpperCase() === 'NOT_APPROVED');
+  const approved = metaTexts.some(t => t.toUpperCase() === 'APPROVED');
 
-  // verdict
-  const v = document.createElement('div');
-  v.className = 'verdict ' + (fatal ? 'v-fail' : 'v-pass');
-  v.textContent = fatal ? '❌ This keybox will NOT pass DEVICE/STRONG integrity' :
-                  '✅ This keybox looks viable — worth testing on-device';
-  res.appendChild(v);
-}
-function fail(msg) {
-  $('results').innerHTML = `<div class="check bad"><h3>❌ ${msg}</h3></div>`;
+  // build rail (dimmed), then resolve
+  const rail = document.getElementById('rail');
+  const roles = ['leaf', ...certs.slice(1).map((_, i) => 'intermediate ' + (i + 1))];
+  certs.forEach((c, i) => {
+    const last = i === certs.length - 1;
+    const role = last ? 'root · Google attestation CA' : roles[i];
+    const ser = extHex(c.serial).replace(/^00/, '');
+    const revoked = STATUS && !!STATUS.entries[ser];
+    const node = document.createElement('div');
+    node.className = 'node'; node.dataset.revoked = revoked ? '1' : '0';
+    node.innerHTML =
+      '<div class="who"><div class="cn">' + esc(cnOf(c.subject + '')) + '</div>' +
+      '<div class="role">' + role + '</div></div>' +
+      '<span class="serial">' + esc(shortSerial(ser)) + '</span>' +
+      '<span class="st" data-i="' + i + '"></span>';
+    rail.appendChild(node);
+  });
+
+  stage.className = 'stage';
+  stage.classList.add(REDUCED ? '' : 'scanning');
+  const nodes = [...rail.querySelectorAll('.node')];
+  const perNode = REDUCED ? 0 : Math.max(220, 1400 / (nodes.length + 1));
+  nodes.forEach((n, i) => setTimeout(() => {
+    n.classList.add('resolved');
+    const revoked = n.dataset.revoked === '1';
+    const st = n.querySelector('.st');
+    st.textContent = revoked ? 'REVOKED' : 'clean';
+    st.className = 'st ' + (revoked ? 'bad' : 'ok');
+    if (!revoked) st.textContent = '✓ ' + st.textContent;
+  }, REDUCED ? 0 : perNode * (i + 1) * 0.6));
+
+  const afterScan = REDUCED ? 60 : perNode * (nodes.length + 1) * 0.6 + 250;
+  setTimeout(() => {
+    stage.classList.remove('scanning');
+    registers.className = 'registers';
+
+    // [1] validity
+    setTimeout(() => {
+      if (days <= 0) setReg('reg-validity', 'bad', 'EXPIRED ' + leaf.notAfter.toISOString().slice(0, 10));
+      else if (days < 3) setReg('reg-validity', 'warn', days.toFixed(1) + ' days left — rental window');
+      else setReg('reg-validity', 'ok', days.toFixed(0) + ' days left · since ' + leaf.notBefore.toISOString().slice(0, 10));
+    }, REDUCED ? 0 : 80);
+
+    // [2] revocation
+    setTimeout(() => {
+      if (!STATUS) { setReg('reg-revocation', 'neutral', 'mirror offline — skipped'); return; }
+      const hits = certs.filter(c => STATUS.entries[extHex(c.serial).replace(/^00/, '')]);
+      setReg('reg-revocation', hits.length ? 'bad' : 'ok',
+        hits.length ? '❌ REVOKED — ' + hits.length + ' of ' + certs.length + ' serials'
+                    : '✓ clean — ' + certs.length + '/' + certs.length + ' serials');
+    }, REDUCED ? 0 : 220);
+
+    // [3] attestation ext
+    setTimeout(() => {
+      setReg('reg-attest', hasAtt ? 'ok' : 'neutral',
+        hasAtt ? '✓ present (2.1.17)' : 'absent — typical for RKP leaves');
+    }, REDUCED ? 0 : 360);
+
+    // [4] RKP metadata
+    setTimeout(() => {
+      if (!meta) {
+        setReg('reg-rkp', 'neutral', 'no 2.1.30 extension — classic factory keybox');
+        return finish();
+      }
+      let cls = 'ok', msg = '✓ status: APPROVED';
+      if (notApproved) { cls = 'bad'; msg = '❌ NOT_APPROVED'; }
+      else if (approved) { msg = '✓ APPROVED'; }
+      if (oem) msg += ' · harvested from ' + esc(oem);
+      if (notApproved || oem) cls = notApproved ? 'bad' : 'warn';
+      setReg('reg-rkp', cls, msg);
+      finish();
+    }, REDUCED ? 0 : 500);
+
+    function finish() {
+      setTimeout(() => {
+        document.getElementById('go').disabled = false;
+        const fatal = days <= 0 || notApproved ||
+          certs.some(c => STATUS && STATUS.entries[extHex(c.serial).replace(/^00/, '')]);
+        verdict.className = 'verdict ' + (fatal ? 'fail' : 'pass');
+        verdict.innerHTML = fatal
+          ? 'Device / strong integrity will fail — treat this keybox as burned'
+          : 'Viable — this keybox is worth testing on-device';
+        if (!fatal && oem) {
+          verdict.innerHTML += '<div style="font-size:12.5px;font-weight:400;color:var(--dim);margin-top:6px">' +
+            'watch item: chain was provisioned for ' + esc(oem) + ' — verify your claimed fingerprint matches</div>';
+        }
+      }, REDUCED ? 0 : 240);
+    }
+  }, REDUCED ? 0 : Math.max(400, perNode * nodes.length * 0.6));
 }
 
-$('go').onclick = () => { const t = $('kbin').value.trim(); if (t) validate(t); };
-$('file').onchange = e => { const f = e.target.files[0]; if (!f) return;
-  const r = new FileReader(); r.onload = () => { $('kbin').value = r.result; validate(r.result); }; r.readAsText(f); };
-const dz = $('drop');
-dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };
-dz.ondragleave = () => dz.classList.remove('over');
-dz.ondrop = e => { e.preventDefault(); dz.classList.remove('over');
+/* ── wiring ── */
+document.getElementById('go').addEventListener('click', () => {
+  const t = document.getElementById('kbin').value.trim();
+  if (t) validate(t);
+});
+document.getElementById('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => { document.getElementById('kbin').value = r.result; validate(r.result); };
+  r.readAsText(f);
+});
+const dz = document.getElementById('drop');
+dz.addEventListener('click', () => document.getElementById('file').click());
+dz.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); document.getElementById('file').click(); } });
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('over'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('over');
   const f = e.dataTransfer.files[0]; if (!f) return;
-  const r = new FileReader(); r.onload = () => { $('kbin').value = r.result; validate(r.result); }; r.readAsText(f); };
+  const r = new FileReader(); r.onload = () => { document.getElementById('kbin').value = r.result; validate(r.result); };
+  r.readAsText(f);
+});
 loadStatus();
 </script>
 </body>
