@@ -3,262 +3,247 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Keybox Spectrograph — certificate chain analyzer</title>
+<title>Keybox Forensics — certificate chain analysis bench</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;900&family=Fragment+Mono&display=swap" rel="stylesheet">
 <style>
   :root {
-    --void: #0a0e14;
-    --panel: #10161f;
-    --panel-edge: #1d2633;
-    --amber: #ffb454;
-    --amber-dim: #a97e3f;
-    --cyan: #39d0c3;
-    --red: #ff5c57;
-    --fg: #dde6ef;
-    --dim: #6e7f91;
-    --rail: #26313f;
+    --paper: #eff2f6;
+    --card: #ffffff;
+    --ink: #13233a;
+    --ink-soft: #46586e;
+    --hair: #c9d3de;
+    --pass: #0e8a5f;
+    --fail: #c81d25;
+    --accent: #0f6bd7;
+    --amber: #b07c1e;
   }
   * { box-sizing: border-box; }
-  html { background: var(--void); }
   body {
-    margin: 0; padding: 24px 16px 64px;
-    background:
-      radial-gradient(1100px 500px at 50% -10%, #101a26 0%, var(--void) 60%),
-      var(--void);
-    color: var(--fg);
-    font-family: 'Space Grotesk', system-ui, sans-serif;
+    margin: 0; padding: 28px 16px 60px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Archivo', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  .mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
-  .wrap { max-width: 880px; margin: 0 auto; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  .mono { font-family: 'Fragment Mono', ui-monospace, monospace; }
 
-  /* ── instrument header ── */
-  header.bar {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
-    border: 1px solid var(--panel-edge);
-    border-bottom: none;
+  /* ── lab form masthead ── */
+  .mast {
+    background: var(--ink); color: #f4f7fb;
     border-radius: 10px 10px 0 0;
-    background: linear-gradient(180deg, #131c28, var(--panel));
-    padding: 14px 20px 12px;
+    padding: 18px 22px 16px;
+    display: grid; grid-template-columns: 1fr auto; gap: 4px 20px; align-items: end;
   }
-  .brand { display: flex; align-items: baseline; gap: 12px; }
-  .glyph { color: var(--amber); font-family: 'IBM Plex Mono', monospace; font-size: 18px; }
-  .brand h1 { font-size: 17px; font-weight: 700; letter-spacing: .04em; margin: 0; }
-  .brand .ver { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--dim); }
-  .tele { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--dim); text-align: right; }
-  .tele .live { color: var(--cyan); }
+  .mast h1 { margin: 0; font-size: 21px; font-weight: 900; letter-spacing: .01em; }
+  .mast .formno { font-family: 'Fragment Mono', monospace; font-size: 11px; color: #9db2cb; grid-column: 1; }
+  .mast .specimen { font-family: 'Fragment Mono', monospace; font-size: 11px; text-align: right; color: #9db2cb; grid-row: 1 / span 2; grid-column: 2; }
+  .mast .specimen b { display: block; color: #f4f7fb; font-size: 12px; font-weight: 400; }
 
   /* ── console ── */
   .console {
-    border: 1px solid var(--panel-edge); border-top: none;
-    background: var(--panel);
-    padding: 20px;
+    background: var(--card);
+    border: 1px solid var(--hair); border-top: none;
+    border-radius: 0 0 10px 10px;
+    padding: 20px 22px;
   }
   .drop {
-    border: 1px dashed #2a3646; border-radius: 8px;
-    padding: 26px 16px; text-align: center;
-    color: var(--dim); font-size: 14px;
+    border: 1.5px dashed var(--hair); border-radius: 8px;
+    padding: 24px 16px; text-align: center;
+    color: var(--ink-soft); font-size: 14px;
     cursor: pointer; transition: border-color .15s, color .15s;
   }
-  .drop.over { border-color: var(--amber); color: var(--amber); }
+  .drop.over { border-color: var(--accent); color: var(--accent); }
   textarea {
-    width: 100%; min-height: 150px; margin-top: 12px;
-    background: #0a0f16; color: #c9d6e3;
-    border: 1px solid var(--panel-edge); border-radius: 6px;
-    padding: 12px; font: 12px/1.5 'IBM Plex Mono', monospace;
+    width: 100%; min-height: 140px; margin-top: 12px;
+    background: #fbfcfe; color: var(--ink);
+    border: 1px solid var(--hair); border-radius: 6px;
+    padding: 12px; font: 12px/1.5 'Fragment Mono', monospace;
     resize: vertical; outline: none;
   }
-  textarea:focus { border-color: var(--amber-dim); }
-  .runrow { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+  textarea:focus { border-color: var(--accent); }
+  .runrow { display: flex; align-items: center; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
   button.run {
-    font-family: 'Space Grotesk', sans-serif;
-    background: var(--amber); color: #1a1206;
+    font-family: 'Archivo', sans-serif;
+    background: var(--ink); color: #fff;
     border: none; border-radius: 6px;
     padding: 11px 26px; font-size: 15px; font-weight: 700;
-    cursor: pointer; letter-spacing: .02em;
+    cursor: pointer;
   }
-  button.run:hover { background: #ffc472; }
+  button.run:hover { background: #1e3a5f; }
   button.run:disabled { opacity: .45; cursor: default; }
-  button.run:focus-visible, .drop:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-  .mirrornote { font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--dim); }
-  .copybtn { background: transparent; color: var(--amber-dim); border: 1px solid var(--panel-edge);
-             border-radius: 6px; padding: 10px 18px; font-size: 14px; cursor: pointer;
-             font-family: 'Space Grotesk', sans-serif; }
-  .copybtn:hover { color: var(--amber); border-color: var(--amber-dim); }
+  button.run:focus-visible, .drop:focus-visible, a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mirrornote { font-family: 'Fragment Mono', monospace; font-size: 11px; color: var(--ink-soft); }
 
-  /* ── chain rail ── */
-  .stage { border: 1px solid var(--panel-edge); border-top: none; background: #0b1017; padding: 22px 20px; position: relative; overflow: hidden; }
-  .stage-label { font-size: 12px; color: var(--dim); margin-bottom: 14px; letter-spacing: .02em; }
-  .rail { position: relative; margin-left: 9px; }
-  .rail::before {
-    content: ''; position: absolute; left: 0; top: 8px; bottom: 8px;
-    width: 1px; background: var(--rail);
+  /* ── evidence chain ── */
+  .bench { background: var(--card); border: 1px solid var(--hair); border-top: none; padding: 20px 22px; }
+  .bench.hide, .registers.hide { display: none !important; }
+  .bench h2, .registers h2 {
+    font-size: 13px; font-weight: 600; color: var(--ink-soft);
+    margin: 0 0 14px; letter-spacing: .01em;
   }
-  .beam {
-    position: absolute; left: -2px; width: 5px; height: 40px; top: -50px;
-    background: linear-gradient(180deg, transparent, var(--amber) 45%, var(--amber) 55%, transparent);
-    filter: drop-shadow(0 0 6px rgba(255,180,84,.7));
-    opacity: 0;
+  .chain { position: relative; }
+  .clink {
+    display: grid; grid-template-columns: 86px 1fr auto; gap: 4px 16px; align-items: baseline;
+    background: #fbfcfe; border: 1px solid var(--hair); border-radius: 6px;
+    padding: 12px 16px; margin-bottom: 10px;
+    opacity: .35; transition: opacity .3s;
   }
-  .scanning .beam { opacity: 1; animation: sweep var(--scan-dur, 1.4s) linear forwards; }
-  @keyframes sweep { from { top: -50px; } to { top: 105%; } }
-  .node {
-    position: relative; display: flex; align-items: center; gap: 14px;
-    padding: 9px 0 9px 30px;
-    opacity: .28; transition: opacity .3s;
+  .clink:last-child { margin-bottom: 0; }
+  .clink.resolved { opacity: 1; }
+  .clink .role {
+    font-family: 'Fragment Mono', monospace; font-size: 11px;
+    color: var(--accent); background: #e8f1fc; border-radius: 4px;
+    padding: 3px 8px; text-align: center; justify-self: start;
   }
-  .node::before {
-    content: ''; position: absolute; left: -8px; top: 50%; margin-top: -5px;
-    width: 9px; height: 9px; border-radius: 50%;
-    background: var(--void); border: 2px solid var(--rail);
-    transition: background .25s, border-color .25s, box-shadow .25s;
-  }
-  .node.resolved { opacity: 1; }
-  .node.resolved::before { border-color: var(--amber); background: var(--amber); box-shadow: 0 0 8px rgba(255,180,84,.55); }
-  .node.revoked.resolved::before { border-color: var(--red); background: var(--red); box-shadow: 0 0 8px rgba(255,92,87,.55); }
-  .node .who { min-width: 0; }
-  .node .cn { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--fg); }
-  .node .role { font-size: 11px; color: var(--dim); letter-spacing: .03em; }
-  .node .serial { margin-left: auto; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: var(--dim); white-space: nowrap; }
-  .node .st { margin-left: 12px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; }
-  .node .st.ok { color: var(--cyan); }
-  .node .st.bad { color: var(--red); }
+  .clink .cn { font-family: 'Fragment Mono', monospace; font-size: 13px; font-weight: 600; }
+  .clink .dates { font-family: 'Fragment Mono', monospace; font-size: 11px; color: var(--ink-soft); }
+  .clink .state { font-family: 'Fragment Mono', monospace; font-size: 12px; justify-self: end; }
+  .clink .state.ok { color: var(--pass); }
+  .clink .state.bad { color: var(--fail); }
 
   /* ── registers ── */
-  .registers { border: 1px solid var(--panel-edge); border-top: none; background: var(--panel); padding: 6px 20px 10px; }
+  .registers { background: var(--card); border: 1px solid var(--hair); border-top: none; padding: 20px 22px; }
   .register {
     display: flex; align-items: baseline; gap: 12px;
-    padding: 10px 0; border-bottom: 1px solid #141d28;
-    opacity: .28; transition: opacity .3s;
+    padding: 9px 0; border-bottom: 1px solid #e6ebf1;
+    opacity: .35; transition: opacity .3s;
   }
   .register:last-child { border-bottom: none; }
   .register.resolved { opacity: 1; }
-  .regname { min-width: 190px; font-size: 13px; color: var(--dim); }
-  .leader { flex: 1; border-bottom: 1px dotted #22303f; transform: translateY(-4px); }
-  .regval { font-family: 'IBM Plex Mono', monospace; font-size: 13px; text-align: right; }
-  .regval.ok { color: var(--cyan); }
+  .regnum { font-family: 'Fragment Mono', monospace; font-size: 11px; color: var(--accent); min-width: 26px; }
+  .regname { font-size: 13.5px; }
+  .leader { flex: 1; border-bottom: 1px dotted #b9c4d0; transform: translateY(-4px); }
+  .regval { font-family: 'Fragment Mono', monospace; font-size: 12.5px; text-align: right; }
+  .regval.ok { color: var(--pass); }
   .regval.warn { color: var(--amber); }
-  .regval.bad { color: var(--red); }
-  .regval.neutral { color: var(--dim); }
+  .regval.bad { color: var(--fail); }
+  .regval.neutral { color: var(--ink-soft); }
 
-  /* ── verdict ── */
-  .verdict {
-    border: 1px solid var(--panel-edge); border-top: none;
+  /* ── verdict stamp ── */
+  .verdict-zone {
+    position: relative;
+    background: var(--card); border: 1px solid var(--hair); border-top: none;
     border-radius: 0 0 10px 10px;
-    background: var(--panel);
-    padding: 18px 20px; text-align: center;
-    font-size: 17px; font-weight: 700; letter-spacing: .02em;
-    min-height: 58px; display: flex; align-items: center; justify-content: center;
+    padding: 34px 22px 30px; min-height: 120px;
+    display: flex; align-items: center; justify-content: center;
   }
-  .verdict.pass { color: var(--cyan); border-color: #1d4a45; box-shadow: inset 0 0 30px rgba(57,208,195,.06); }
-  .verdict.fail { color: var(--red); border-color: #5a2624; box-shadow: inset 0 0 30px rgba(255,92,87,.06); }
-  .verdict:empty::before { content: '· · ·'; color: var(--dim); font-family: 'IBM Plex Mono', monospace; font-weight: 400; }
+  .verdict-zone:empty::before {
+    content: 'awaiting specimen'; color: #a9b6c4;
+    font-family: 'Fragment Mono', monospace; font-size: 12px;
+  }
+  .stamp {
+    transform: rotate(-5deg);
+    border: 3px double currentColor; border-radius: 6px;
+    padding: 10px 26px; text-align: center;
+    font-weight: 900; font-size: 19px; letter-spacing: .08em;
+  }
+  .stamp .sub { display: block; font-size: 11.5px; font-weight: 400; letter-spacing: .02em; margin-top: 4px; font-family: 'Fragment Mono', monospace; }
+  .stamp.pass { color: var(--pass); }
+  .stamp.fail { color: var(--fail); }
+  .stamp.animate { animation: stamp-in .38s cubic-bezier(.2, 1.6, .35, 1) both; }
+  @keyframes stamp-in {
+    0% { transform: rotate(-5deg) scale(1.9); opacity: 0; }
+    60% { transform: rotate(-5deg) scale(.96); opacity: 1; }
+    100% { transform: rotate(-5deg) scale(1); opacity: 1; }
+  }
 
   /* ── footer ── */
-  footer { margin-top: 22px; font-size: 12.5px; color: var(--dim); line-height: 1.6; }
-  footer b { color: var(--fg); font-weight: 500; }
-  footer a { color: var(--amber-dim); }
-  footer a:hover { color: var(--amber); }
+  footer { margin-top: 24px; font-size: 13px; color: var(--ink-soft); line-height: 1.6; }
+  footer b { color: var(--ink); font-weight: 600; }
+  footer a { color: var(--accent); }
   .hide { display: none !important; }
 
   @media (max-width: 620px) {
-    .regname { min-width: 128px; }
-    .node .serial { display: none; }
-    header.bar { flex-direction: column; gap: 4px; }
-    .tele { text-align: left; }
+    .clink { grid-template-columns: 1fr auto; }
+    .clink .role { grid-column: 1 / span 2; justify-self: start; }
+    .regname { min-width: 120px; }
+    .mast { grid-template-columns: 1fr; }
+    .mast .specimen { grid-column: 1; text-align: left; grid-row: auto; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .scanning .beam { display: none; }
-    .node, .register { transition: none; }
+    .stamp.animate { animation: none; }
+    .clink, .register { transition: none; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header class="bar">
-    <div class="brand">
-      <span class="glyph" aria-hidden="true">▞</span>
-      <h1>Keybox Spectrograph</h1>
-      <span class="ver">kv-1.1 · client-side</span>
-    </div>
-    <div class="tele">
-      <div><span class="live">●</span> <span id="clock">--:--:--</span> UTC</div>
-      <div id="mirror">revocation mirror: loading…</div>
-    </div>
+  <header class="mast">
+    <h1>Keybox Forensics</h1>
+    <div class="specimen">specimen<b class="mono" id="specimen-id">— none loaded —</b></div>
+    <div class="formno">certificate chain analysis bench · form KV-9 · all analysis local, nothing uploaded</div>
   </header>
 
   <section class="console">
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Drop keybox.xml here">Drop <b>keybox.xml</b> here — or paste below</div>
+    <input type="file" id="file" accept=".xml,.txt" class="hide" aria-label="choose keybox file">
     <textarea id="kbin" spellcheck="false" placeholder="&lt;AndroidAttestation&gt; …" aria-label="keybox XML contents"></textarea>
-    <input type="file" id="file" accept=".xml,.txt" class="mono hide" aria-label="choose keybox file">
     <div style="margin-top:12px">
-      <div class="muted" style="margin-bottom:6px">Optional — paste your <span class="mono">pif.prop</span> to cross-check the claimed manufacturer:</div>
-      <textarea id="pifin" style="min-height:64px" placeholder="MANUFACTURER=Google&#10;MODEL=Pixel 6a …" aria-label="pif.prop contents (optional)"></textarea>
+      <div style="font-size:12px;color:var(--ink-soft);margin-bottom:6px">Optional — your <span class="mono">pif.prop</span>, to cross-check the claimed manufacturer:</div>
+      <textarea id="pifin" style="min-height:60px" placeholder="MANUFACTURER=Google&#10;MODEL=Pixel 6a …" aria-label="pif.prop contents (optional)"></textarea>
     </div>
     <div class="runrow">
-      <button class="run" id="go">Run diagnostic</button>
-      <button id="copyreport" class="copybtn">Copy report</button>
+      <button class="run" id="go">Analyze specimen</button>
+      <button id="copyreport" class="copybtn mono" style="background:transparent;color:var(--ink);border:1px solid var(--hair);border-radius:6px;padding:10px 18px;font-size:14px;cursor:pointer">Copy report</button>
       <span class="mirrornote" id="statusage"></span>
     </div>
   </section>
 
-  <section class="stage hide" id="stage" aria-label="certificate chain">
-    <div class="stage-label">certificate chain — leaf to root</div>
-    <div class="rail" id="rail">
-      <div class="beam" aria-hidden="true"></div>
-    </div>
+  <section class="bench hide" id="bench" aria-label="certificate chain">
+    <h2>Evidence chain — leaf to root</h2>
+    <div class="chain" id="chain"></div>
   </section>
 
   <section class="registers hide" id="registers" aria-label="check results">
+    <h2>Analysis register</h2>
     <div class="register" id="reg-validity">
-      <span class="regname">Validity window</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R1</span><span class="regname">Validity window</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
     <div class="register" id="reg-revocation">
-      <span class="regname">Revocation list</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R2</span><span class="regname">Revocation list</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
     <div class="register" id="reg-attest">
-      <span class="regname">Attestation extension</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R3</span><span class="regname">Attestation extension</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
     <div class="register" id="reg-rkp">
-      <span class="regname">Provisioning metadata</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R4</span><span class="regname">Provisioning metadata</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
     <div class="register" id="reg-rot">
-      <span class="regname">Embedded root of trust</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R5</span><span class="regname">Embedded root of trust</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
     <div class="register" id="reg-profile">
-      <span class="regname">Leaf profile</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R6</span><span class="regname">Leaf profile</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
     <div class="register" id="reg-identity">
-      <span class="regname">Device identifiers</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R7</span><span class="regname">Device identifiers</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
     <div class="register" id="reg-claim">
-      <span class="regname">Claim cross-check</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R8</span><span class="regname">Claim cross-check</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
     <div class="register" id="reg-sig">
-      <span class="regname">Chain signatures</span><span class="leader"></span><span class="regval mono neutral">—</span>
-    </div>
-    <div class="register" id="reg-sig">
-      <span class="regname">Chain signatures</span><span class="leader"></span><span class="regval mono neutral">—</span>
+      <span class="regnum">R9</span><span class="regname">Chain signatures</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
   </section>
 
-  <div class="verdict" id="verdict" role="status" aria-live="polite"></div>
+  <div class="verdict-zone" id="verdict-zone">
+    <div id="verdict" role="status" aria-live="polite"></div>
+  </div>
 
   <footer>
     <b>Everything runs in this page.</b> A keybox holds private keys — they are never uploaded.
     The only network request is this mirror of Google’s attestation revocation list, refreshed daily by
     a GitHub Action (<a href="https://android.googleapis.com/attestation/status" target="_blank" rel="noopener">live source</a>).<br>
-    Checks: chain validity · revocation serials · attestation extension 2.1.17 ·
-    RKP provisioning metadata 2.1.30 — harvested-OEM match and APPROVED status.
-    A leaf marked <span class="mono">NOT_APPROVED</span> fails Google’s server-side verification:
-    expect BASIC integrity only, whatever the module configuration.
+    A leaf marked <span class="mono">NOT_APPROVED</span> or harvested from a device in an unverified boot state
+    fails Google’s server-side verification — expect BASIC integrity only, whatever the module configuration.
   </footer>
 </div>
 
 <script>
 'use strict';
+const GOOGLE_ROOT_FPS = ['6d9db4ce6c5c0b293166d08986e05774a8776ceb525d9e4329520de12ba4bcc0'];
 function der(buf) {
   let o = 0;
   function tlv(expect) {
@@ -371,146 +356,8 @@ function cborTexts(raw) {
   return out;
 }
 
-function extHex(arr) { return Array.from(arr).map(b => b.toString(16).padStart(2,"0")).join(""); }
-
-/* ── instrument chrome ── */
-function tickClock() {
-  const el = document.getElementById('clock');
-  if (el) el.textContent = new Date().toISOString().slice(11, 19);
-}
-setInterval(tickClock, 1000); tickClock();
-
-const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-let STATUS = null;
-
-async function loadStatus() {
-  try {
-    const r = await fetch('status.json', { cache: 'no-store' });
-    if (!r.ok) throw new Error(r.status);
-    STATUS = await r.json();
-    let when = '';
-    try {
-      const s = await (await fetch('status-last-updated.txt', { cache: 'no-store' })).text();
-      if (s.trim()) when = ' · updated ' + s.trim();
-    } catch (e) {}
-    document.getElementById('mirror').textContent = 'revocation mirror: ' +
-      Object.keys(STATUS.entries).length + ' entries' + when;
-    document.getElementById('statusage').textContent = 'mirror ready' + when;
-  } catch (e) {
-    document.getElementById('mirror').textContent = 'revocation mirror: offline';
-    document.getElementById('statusage').textContent = '⚠ mirror offline — revocation check will be skipped';
-  }
-}
-
-/* ── helpers for rendering ── */
-function cnOf(subject) {
-  const m = /CN\s*=\s*([^,]+)/.exec(subject || '');
-  return m ? m[1].trim() : (subject || 'unknown');
-}
-function shortSerial(serialHex) { return serialHex.replace(/^00/, '').slice(0, 10) + '…'; }
-function setReg(id, cls, htmlText) {
-  const el = document.getElementById(id);
-  const val = el.querySelector('.regval');
-  val.className = 'regval mono ' + cls;
-  val.innerHTML = htmlText;
-  el.classList.add('resolved');
-  reportLines.push(el.querySelector('.regname').textContent + ': ' + String(htmlText).replace(/<[^>]+>/g, ''));
-}
-function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
-
-/* ── validation ── */
-function validate(xmlText) {
-  const stage = document.getElementById('stage');
-  const registers = document.getElementById('registers');
-  const verdict = document.getElementById('verdict');
-  verdict.className = 'verdict'; verdict.textContent = '';
-  registers.className = 'registers hide';
-  stage.className = 'stage hide';
-  document.querySelectorAll('.register').forEach(r => r.classList.remove('resolved'));
-  document.getElementById('rail').querySelectorAll('.node').forEach(n => n.remove());
-  document.getElementById('go').disabled = true;
-
-  let certs, deviceId, alg;
-  try {
-    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-    if (doc.querySelector('parsererror')) throw new Error('the text is not well-formed XML');
-    const box = doc.querySelector('Keybox');
-    if (!box) throw new Error('no <Keybox> element — is this an AndroidAttestation file?');
-    deviceId = box.getAttribute('DeviceID') || '?';
-    alg = doc.querySelector('Key')?.getAttribute('algorithm') || '?';
-    const pems = [...doc.querySelectorAll('Certificate')].map(c => c.textContent.trim());
-    if (!pems.length) throw new Error('the keybox contains no certificates');
-    certs = pems.map(b64 => {
-      const b = b64.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
-      return parseCert(Uint8Array.from(atob(b), ch => ch.charCodeAt(0)));
-    });
-  } catch (e) {
-    document.getElementById('go').disabled = false;
-    verdict.className = 'verdict fail';
-    verdict.textContent = 'Parse error — ' + e.message;
-    return;
-  }
-
-  const leaf = certs[0];
-  const days = (leaf.notAfter - Date.now()) / 86400000;
-  const meta = leaf.extensions.find(e => e.oid === '1.3.6.1.4.1.11129.2.1.30');
-  const hasAtt = leaf.extensions.some(e => e.oid === '1.3.6.1.4.1.11129.2.1.17');
-  const metaTexts = meta ? cborTexts(meta.value) : [];
-  function teeChildren(teeContentBytes) {
-  // walk AuthorizationList children, decoding ASN.1 long-form context tags
-  const out = []; let q = 0; const arr = teeContentBytes;
-  while (q < arr.length) {
-    const b0 = arr[q];
-    let tagNum, hdr, cls;
-    if ((b0 & 0x1f) === 0x1f) {           // long-form tag
-      let v = b0 & 0x1f, k = q + 1;
-      v = 0; // first byte contributes nothing extra beyond marker for context tags
-      let shift = 0, done = false;
-      while (k < arr.length && !done) {
-        const nb = arr[k]; k++;
-        v = (v << 7) | (nb & 0x7f);
-        if (!(nb & 0x80)) done = true;
-      }
-      tagNum = v; hdr = k - q;
-    } else {
-      tagNum = b0 & 0x1f; hdr = 2;
-    }
-    cls = (b0 >> 6) & 0x03;
-    const c0 = arr[q + hdr];              // length byte comes after the tag bytes
-    let len;
-    if (c0 & 0x80) { const n = c0 & 0x7f; len = 0;
-      for (let j = 0; j < n; j++) len = len * 256 + arr[q + hdr + 1 + j];
-      hdr += 1 + n;
-    } else { len = c0; hdr += 1; }
-    out.push({ tagNum, constructed: !!(b0 & 0x20), cls, val: arr.subarray(q + hdr, q + hdr + len) });
-    q += hdr + len;
-  }
-  return out;
-}
-
-const ID_TAG_NAMES = { 710: 'brand', 711: 'device', 712: 'product', 713: 'serial', 714: 'IMEI', 715: 'MEID' };
-function findIdentityTags(teeVal) {
-  const ids = [];
-  let tee = null;
-  const kids = der(teeVal); kids.seek(0);
-  const children = [];
-  while (kids.pos() < teeVal.length) {
-    const before = kids.pos();
-    const t = kids.tlv();
-    children.push(t);
-    if (kids.pos() <= before) break;
-  }
-  if (children.length) tee = children[children.length - 1].val; // last SEQ child = teeEnforced
-  if (tee === null) return ids;
-  for (const c of teeChildren(tee)) {
-    if (ID_TAG_NAMES[c.tagNum]) ids.push(ID_TAG_NAMES[c.tagNum]);
-  }
-  return ids;
-}
-
-
-const GOOGLE_ROOT_FPS = ['6d9db4ce6c5c0b293166d08986e05774a8776ceb525d9e4329520de12ba4bcc0'];
 function extHexBytes(u8) { return Array.from(u8, b => b.toString(16).padStart(2, '0')).join(''); }
+
 function algFromOid(oid) {
   if (oid.startsWith('1.2.840.10045.4.')) {
     if (oid === '1.2.840.10045.4.3.3') return { fam: 'ECDSA', hash: 'SHA-384' };
@@ -524,6 +371,7 @@ function algFromOid(oid) {
   }
   return null;
 }
+
 function curveFromSpki(spki) {
   const hex = extHexBytes(spki);
   if (hex.includes('2a8648ce3d030107')) return 'P-256';
@@ -531,6 +379,7 @@ function curveFromSpki(spki) {
   if (hex.includes('2b81040023')) return 'P-521';
   return 'P-256';
 }
+
 function ecdsaDerToRaw(derSig, outLen) {
   const sqw = der(derSig);
   const sigSeq = sqw.tlv(0x30);                                // ECDSA-Sig-Value SEQUENCE
@@ -539,6 +388,7 @@ function ecdsaDerToRaw(derSig, outLen) {
   const pad = v => { let h = extHexBytes(v); h = h.replace(/^00/, ''); return h.padStart(outLen * 2, '0'); };
   return Uint8Array.from((pad(r.val) + pad(s.val)).match(/.{2}/g).map(x => parseInt(x, 16)));
 }
+
 async function verifyChain(certs) {
   const links = [];
   for (let i = 0; i < certs.length - 1; i++) {
@@ -609,105 +459,231 @@ function decodeRootOfTrust(extVal) {
     };
   } catch (e) { return null; }
 }
-const oem = metaTexts.find(t => /^xiaomi$/i.test(t) || /^(google|samsung|oneplus|huawei|motorola|sony|oppo|vivo|realme|asus|nothing|honor|lenovo)$/i.test(t));
+
+function teeChildren(teeContentBytes) {
+  // walk AuthorizationList children, decoding ASN.1 long-form context tags
+  const out = []; let q = 0; const arr = teeContentBytes;
+  while (q < arr.length) {
+    const b0 = arr[q];
+    let tagNum, hdr, cls;
+    if ((b0 & 0x1f) === 0x1f) {           // long-form tag
+      let v = b0 & 0x1f, k = q + 1;
+      v = 0; // first byte contributes nothing extra beyond marker for context tags
+      let shift = 0, done = false;
+      while (k < arr.length && !done) {
+        const nb = arr[k]; k++;
+        v = (v << 7) | (nb & 0x7f);
+        if (!(nb & 0x80)) done = true;
+      }
+      tagNum = v; hdr = k - q;
+    } else {
+      tagNum = b0 & 0x1f; hdr = 2;
+    }
+    cls = (b0 >> 6) & 0x03;
+    const c0 = arr[q + hdr];              // length byte comes after the tag bytes
+    let len;
+    if (c0 & 0x80) { const n = c0 & 0x7f; len = 0;
+      for (let j = 0; j < n; j++) len = len * 256 + arr[q + hdr + 1 + j];
+      hdr += 1 + n;
+    } else { len = c0; hdr += 1; }
+    out.push({ tagNum, constructed: !!(b0 & 0x20), cls, val: arr.subarray(q + hdr, q + hdr + len) });
+    q += hdr + len;
+  }
+  return out;
+}
+
+const ID_TAG_NAMES = { 710: 'brand', 711: 'device', 712: 'product', 713: 'serial', 714: 'IMEI', 715: 'MEID' };
+
+function findIdentityTags(teeVal) {
+  const ids = [];
+  let tee = null;
+  const kids = der(teeVal); kids.seek(0);
+  const children = [];
+  while (kids.pos() < teeVal.length) {
+    const before = kids.pos();
+    const t = kids.tlv();
+    children.push(t);
+    if (kids.pos() <= before) break;
+  }
+  if (children.length) tee = children[children.length - 1].val; // last SEQ child = teeEnforced
+  if (tee === null) return ids;
+  for (const c of teeChildren(tee)) {
+    if (ID_TAG_NAMES[c.tagNum]) ids.push(ID_TAG_NAMES[c.tagNum]);
+  }
+  return ids;
+}
+
+/* ── bench chrome ── */
+const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let STATUS = null;
+let lastReport = '';
+
+async function loadStatus() {
+  try {
+    const r = await fetch('status.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    STATUS = await r.json();
+    let when = '';
+    try {
+      const s = await (await fetch('status-last-updated.txt', { cache: 'no-store' })).text();
+      if (s.trim()) when = ' · updated ' + s.trim();
+    } catch (e) {}
+    document.getElementById('statusage').textContent = 'revocation mirror ready' + when;
+  } catch (e) {
+    document.getElementById('statusage').textContent = '⚠ mirror offline — revocation check will be skipped';
+  }
+}
+
+/* ── render helpers ── */
+function cnOf(subject) {
+  const m = /CN\s*=\s*([^,]+)/.exec(subject || '');
+  return m ? m[1].trim() : (subject || 'unknown');
+}
+function shortSerial(serialHex) { return serialHex.replace(/^00/, '').slice(0, 10) + '…'; }
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function setReg(id, cls, htmlText) {
+  const el = document.getElementById(id);
+  const val = el.querySelector('.regval');
+  val.className = 'regval mono ' + cls;
+  val.innerHTML = htmlText;
+  el.classList.add('resolved');
+  lastReport.push(el.querySelector('.regname').textContent + ': ' + String(htmlText).replace(/<[^>]+>/g, ''));
+}
+async function setSpecimenId(text) {
+  const el = document.getElementById('specimen-id');
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    el.textContent = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24) + '…';
+  } catch (e) { el.textContent = '—'; }
+}
+
+/* ── validation ── */
+function validate(xmlText) {
+  const bench = document.getElementById('bench');
+  const registers = document.getElementById('registers');
+  const zone = document.getElementById('verdict-zone');
+  lastReport = [];
+  document.getElementById('verdict').innerHTML = '';
+  registers.className = 'registers hide';
+  bench.className = 'bench hide';
+  document.querySelectorAll('.register').forEach(r => r.classList.remove('resolved'));
+  document.getElementById('chain').querySelectorAll('.clink').forEach(n => n.remove());
+  document.getElementById('go').disabled = true;
+  setSpecimenId(xmlText);
+
+  let certs, deviceId, alg;
+  try {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('the text is not well-formed XML');
+    const box = doc.querySelector('Keybox');
+    if (!box) throw new Error('no <Keybox> element — is this an AndroidAttestation file?');
+    deviceId = box.getAttribute('DeviceID') || '?';
+    alg = doc.querySelector('Key')?.getAttribute('algorithm') || '?';
+    const pems = [...doc.querySelectorAll('Certificate')].map(c => c.textContent.trim());
+    if (!pems.length) throw new Error('the keybox contains no certificates');
+    certs = pems.map(b64 => {
+      const b = b64.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
+      return parseCert(Uint8Array.from(atob(b), ch => ch.charCodeAt(0)));
+    });
+  } catch (e) {
+    document.getElementById('go').disabled = false;
+    zone.querySelector('#verdict').className = 'stamp fail';
+    document.getElementById('verdict').innerHTML =
+      '<div class="stamp fail animate">UNREADABLE<span class="sub">' + esc(e.message) + '</span></div>';
+    return;
+  }
+
+  const leaf = certs[0];
+  const days = (leaf.notAfter - Date.now()) / 86400000;
+  const meta = leaf.extensions.find(e => e.oid === '1.3.6.1.4.1.11129.2.1.30');
+  const hasAtt = leaf.extensions.some(e => e.oid === '1.3.6.1.4.1.11129.2.1.17');
+  const metaTexts = meta ? cborTexts(meta.value) : [];
+  const oem = metaTexts.find(t => /^xiaomi$/i.test(t) || /^(google|samsung|oneplus|huawei|motorola|sony|oppo|vivo|realme|asus|nothing|honor|lenovo)$/i.test(t));
   const notApproved = metaTexts.some(t => t.toUpperCase() === 'NOT_APPROVED');
   const approved = metaTexts.some(t => t.toUpperCase() === 'APPROVED');
   const att = leaf.extensions.find(e => e.oid === '1.3.6.1.4.1.11129.2.1.17');
   const rot = att && att.value ? decodeRootOfTrust(att.value) : null;
 
-  // build rail (dimmed), then resolve
-  const rail = document.getElementById('rail');
-  const roles = ['leaf', ...certs.slice(1).map((_, i) => 'intermediate ' + (i + 1))];
+  // evidence chain (dimmed until scan)
+  const chain = document.getElementById('chain');
   certs.forEach((c, i) => {
     const last = i === certs.length - 1;
-    const role = last ? 'root · Google attestation CA' : roles[i];
+    const role = last ? 'ROOT' : (i === 0 ? 'LEAF' : 'INTERMEDIATE ' + i);
     const ser = extHex(c.serial).replace(/^00/, '');
     const revoked = STATUS && !!STATUS.entries[ser];
-    const node = document.createElement('div');
-    node.className = 'node'; node.dataset.revoked = revoked ? '1' : '0';
-    node.innerHTML =
-      '<div class="who"><div class="cn">' + esc(cnOf(c.subject + '')) + '</div>' +
-      '<div class="role">' + role + '</div></div>' +
-      '<span class="serial">' + esc(shortSerial(ser)) + '</span>' +
-      '<span class="st" data-i="' + i + '"></span>';
-    rail.appendChild(node);
+    const el = document.createElement('div');
+    el.className = 'clink'; el.dataset.revoked = revoked ? '1' : '0';
+    el.innerHTML =
+      '<span class="role">' + role + '</span>' +
+      '<div><div class="cn">' + esc(cnOf(c.subject + '')) + '</div>' +
+      '<div class="dates">' + esc(c.notBefore.toISOString().slice(0, 10)) + ' → ' + esc(c.notAfter.toISOString().slice(0, 10)) + '</div></div>' +
+      '<span class="state" data-i="' + i + '">…</span>';
+    chain.appendChild(el);
   });
+  bench.className = 'bench';
 
-  stage.className = 'stage';
-  stage.classList.add(REDUCED ? '' : 'scanning');
-  const nodes = [...rail.querySelectorAll('.node')];
-  const perNode = REDUCED ? 0 : Math.max(220, 1400 / (nodes.length + 1));
-  nodes.forEach((n, i) => setTimeout(() => {
+  const clinks = [...chain.querySelectorAll('.clink')];
+  const perNode = REDUCED ? 0 : Math.max(220, 1400 / (clinks.length + 1));
+  clinks.forEach((n, i) => setTimeout(() => {
     n.classList.add('resolved');
     const revoked = n.dataset.revoked === '1';
-    const st = n.querySelector('.st');
-    st.textContent = revoked ? 'REVOKED' : 'clean';
-    st.className = 'st ' + (revoked ? 'bad' : 'ok');
-    if (!revoked) st.textContent = '✓ ' + st.textContent;
+    const st = n.querySelector('.state');
+    st.textContent = revoked ? '✗ REVOKED' : '✓ clean';
+    st.className = 'state ' + (revoked ? 'bad' : 'ok');
   }, REDUCED ? 0 : perNode * (i + 1) * 0.6));
 
-  const afterScan = REDUCED ? 60 : perNode * (nodes.length + 1) * 0.6 + 250;
+  const afterChain = REDUCED ? 60 : perNode * (clinks.length + 1) * 0.6 + 200;
   setTimeout(() => {
-    stage.classList.remove('scanning');
     registers.className = 'registers';
 
-    // [1] validity
     setTimeout(() => {
-      if (days <= 0) setReg('reg-validity', 'bad', 'EXPIRED ' + leaf.notAfter.toISOString().slice(0, 10));
+      if (days <= 0) setReg('reg-validity', 'bad', 'expired ' + leaf.notAfter.toISOString().slice(0, 10));
       else if (days < 3) setReg('reg-validity', 'warn', days.toFixed(1) + ' days left — rental window');
-      else setReg('reg-validity', 'ok', days.toFixed(0) + ' days left · since ' + leaf.notBefore.toISOString().slice(0, 10));
+      else setReg('reg-validity', 'ok', days.toFixed(0) + ' days · valid from ' + leaf.notBefore.toISOString().slice(0, 10));
     }, REDUCED ? 0 : 80);
 
-    // [2] revocation
     setTimeout(() => {
       if (!STATUS) { setReg('reg-revocation', 'neutral', 'mirror offline — skipped'); return; }
       const hits = certs.filter(c => STATUS.entries[extHex(c.serial).replace(/^00/, '')]);
       setReg('reg-revocation', hits.length ? 'bad' : 'ok',
-        hits.length ? '❌ REVOKED — ' + hits.length + ' of ' + certs.length + ' serials'
-                    : '✓ clean — ' + certs.length + '/' + certs.length + ' serials');
-    }, REDUCED ? 0 : 220);
+        hits.length ? '✗ ' + hits.length + ' of ' + certs.length + ' revoked'
+                    : '✓ ' + certs.length + '/' + certs.length + ' clean');
+    }, REDUCED ? 0 : 200);
 
-    // [3] attestation ext
     setTimeout(() => {
       setReg('reg-attest', hasAtt ? 'ok' : 'neutral',
-        hasAtt ? '✓ present (2.1.17)' : 'absent — typical for RKP leaves');
-    }, REDUCED ? 0 : 360);
+        hasAtt ? 'present (2.1.17)' : 'absent — typical for RKP leaves');
+    }, REDUCED ? 0 : 320);
 
-    // [4] RKP metadata
     setTimeout(() => {
       if (!meta) {
         setReg('reg-rkp', 'neutral', 'no 2.1.30 extension — classic factory keybox');
         return rotStep();
       }
-      let cls = 'ok', msg = '✓ status: APPROVED';
-      if (notApproved) { cls = 'bad'; msg = '❌ NOT_APPROVED'; }
-      else if (approved) { msg = '✓ APPROVED'; }
-      if (oem) msg += ' · harvested from ' + esc(oem);
-      if (notApproved || oem) cls = notApproved ? 'bad' : 'warn';
+      let cls = 'ok', msg = '✓ APPROVED';
+      if (notApproved) { cls = 'bad'; msg = '✗ NOT_APPROVED'; }
+      if (oem) msg += ' · ' + esc(oem);
       setReg('reg-rkp', cls, msg);
       rotStep();
-    }, REDUCED ? 0 : 500);
+    }, REDUCED ? 0 : 440);
 
-    let rotFail = false;
-    let reportLines = [];
     function rotStep() {
       setTimeout(() => {
         if (!rot) {
           setReg('reg-rot', 'neutral', 'no embedded KeyDescription on leaf');
-          return finish();
+          return profileStep();
         }
         const bad = rot.state !== 0 || !rot.locked;
         setReg('reg-rot', bad ? 'bad' : 'ok',
-          (bad ? '❌ ' : '✓ ') + rot.stateName + ' boot state · locked: ' + (rot.locked ? 'yes' : 'no') +
-          (rot.allZeroKey ? ' · verifiedBootKey: zeroed' : ''));
+          (bad ? '✗ ' : '✓ ') + rot.stateName + ' boot · locked ' + (rot.locked ? 'yes' : 'no') +
+          (rot.allZeroKey ? ' · zeroed VBK' : ''));
         rotFail = bad;
-        finish();
-      }, REDUCED ? 0 : 160);
+        profileStep();
+      }, REDUCED ? 0 : 140);
     }
 
-    function finish() {
+    function profileStep() {
       setTimeout(() => {
-        // [6] leaf profile: CA:TRUE / certificateSign on a leaf is intermediate-shaped
         let isCA = false;
         const caCert = leaf.extensions.find(e => e.oid === '2.5.29.19');
         if (caCert && caCert.value.length) {
@@ -715,23 +691,31 @@ const oem = metaTexts.find(t => /^xiaomi$/i.test(t) || /^(google|samsung|oneplus
           isCA = inner.length && inner[inner.length - 1] === 0xff;
         }
         const keyUsageCA = leaf.extensions.some(e => e.oid === '2.5.29.15' &&
-          e.value.length >= 4 && (e.value[3] & 0x06) !== 0); // keyCertSign(5)/cRLSign(6) bits
+          e.value.length >= 4 && (e.value[3] & 0x06) !== 0);
         if (isCA || keyUsageCA) {
-          setReg('reg-profile', 'warn', '⚠ leaf carries CA/certificate-sign profile — intermediate-shaped harvest');
+          setReg('reg-profile', 'warn', '⚠ CA-shaped leaf — intermediate harvest');
         } else {
           setReg('reg-profile', 'ok', 'leaf-shaped ✓');
         }
+        identityStep();
+      }, REDUCED ? 0 : 120);
+    }
 
-        // [7] device identifiers embedded in attestation
+    function identityStep() {
+      setTimeout(() => {
         let ids = [];
-        try { ids = findIdentityTags(leaf.extensions.find(e => e.oid === '1.3.6.1.4.1.11129.2.1.17')?.value || new Uint8Array(0)); } catch (e) {}
+        try { ids = findIdentityTags(att && att.value ? att.value : new Uint8Array(0)); } catch (e) {}
         if (ids.length) {
-          setReg('reg-identity', 'warn', '⚠ harvest-device ' + esc(ids.join(', ')) + ' — correlation vector');
+          setReg('reg-identity', 'warn', '⚠ harvest-device ' + esc(ids.join(', ')));
         } else {
           setReg('reg-identity', 'ok', 'none embedded ✓');
         }
+        claimStep();
+      }, REDUCED ? 0 : 120);
+    }
 
-        // [8] claim cross-check against optional pif.prop
+    function claimStep() {
+      setTimeout(() => {
         const pifText = document.getElementById('pifin').value.trim();
         let claimFail = false;
         if (pifText && oem) {
@@ -741,54 +725,61 @@ const oem = metaTexts.find(t => /^xiaomi$/i.test(t) || /^(google|samsung|oneplus
           const match = claimed.includes(oem.toLowerCase());
           if (!match) {
             claimFail = true;
-            setReg('reg-claim', 'bad', '❌ keybox says <b>' + esc(oem) + '</b>, your pif.prop claims <b>' + esc(claimed || '?') + '</b>');
+            setReg('reg-claim', 'bad', '✗ keybox ' + oem + ' ≠ claim ' + (claimed || '?'));
           } else {
-            setReg('reg-claim', 'ok', '✓ ' + esc(oem) + ' matches your claim');
+            setReg('reg-claim', 'ok', '✓ ' + oem + ' matches claim');
           }
         } else if (pifText && !oem) {
-          setReg('reg-claim', 'neutral', 'keybox carries no OEM metadata — nothing to compare');
+          setReg('reg-claim', 'neutral', 'no OEM metadata — nothing to compare');
         } else {
-          setReg('reg-claim', 'neutral', 'no pif.prop provided — skipped');
+          setReg('reg-claim', 'neutral', 'no pif.prop — skipped');
         }
+        sigStep();
+      }, REDUCED ? 0 : 120);
+    }
 
-        document.getElementById('go').disabled = false;
-        const fatal = days <= 0 || notApproved || rotFail || claimFail ||
-          certs.some(c => STATUS && STATUS.entries[extHex(c.serial).replace(/^00/, '')]);
-        verdict.className = 'verdict ' + (fatal ? 'fail' : 'pass');
-        let reason = '';
-        if (notApproved) reason = 'provisioning metadata says NOT_APPROVED';
-        else if (rotFail && rot) reason = 'leaf was provisioned from a device in ' + rot.stateName + ' boot state';
-        else if (days <= 0) reason = 'the chain has expired';
-        else if (claimFail) reason = 'the harvested OEM does not match your claimed fingerprint';
-        verdict.innerHTML = fatal
-          ? 'Device / strong integrity will fail — ' + reason
-          : 'Viable — this keybox is worth testing on-device';
-        if (!fatal && oem) {
-          verdict.innerHTML += '<div style="font-size:12.5px;font-weight:400;color:var(--dim);margin-top:6px">' +
-            'watch item: chain was provisioned for ' + esc(oem) + ' — verify your claimed fingerprint matches</div>';
-        }
-        lastReport = 'Keybox Validator report — ' + new Date().toISOString() +
-          '\nDeviceID: ' + deviceId + '\n' + reportLines.map(l => '  ' + l).join('\n') +
-          '\nVERDICT: ' + (fatal ? 'FAIL — ' + reason : 'viable, worth testing');
-
-        // [9] async: verify every chain signature against its parent + pin the Google root
+    function sigStep() {
+      setTimeout(() => {
         verifyChain(certs).then(r => {
           const badLinks = r.links.filter(l => !l.ok);
           if (badLinks.length || !r.rootSelfOk) {
-            setReg('reg-sig', 'bad', badLinks.length
-              ? '❌ ' + badLinks.length + ' of ' + r.links.length + ' signature links invalid'
-              : '❌ root self-signature invalid');
-            verdict.className = 'verdict fail';
-            verdict.innerHTML += '<div style="font-size:12.5px;font-weight:400;margin-top:6px">chain signature verification failed</div>';
+            setReg('reg-sig', 'bad', '✗ ' + (badLinks.length ? badLinks.length + '/' + r.links.length + ' links invalid' : 'root self-sig invalid'));
           } else {
             setReg('reg-sig', r.rootKnown ? 'ok' : 'warn',
-              r.rootKnown ? '✓ ' + r.links.length + ' links + Google root verified (Key Attestation CA1)'
-                          : '✓ signatures valid · root not in known list: ' + r.rootFp.slice(0, 16) + '…');
+              r.rootKnown ? '✓ ' + r.links.length + ' links · Google root pinned' : '✓ valid · root unknown: ' + r.rootFp.slice(0, 16) + '…');
           }
-        }).catch(e => setReg('reg-sig', 'neutral', 'signature check unavailable: ' + esc(e.message)));
-      }, REDUCED ? 0 : 240);
+          finish(r);
+        }).catch(e => {
+          setReg('reg-sig', 'neutral', 'unavailable: ' + esc(e.message));
+          finish(null);
+        });
+      }, REDUCED ? 0 : 120);
     }
-  }, REDUCED ? 0 : Math.max(400, perNode * nodes.length * 0.6));
+
+    let rotFail = false;
+    function finish(verifyResult) {
+      setTimeout(() => {
+        const sigBad = verifyResult && (verifyResult.links.some(l => !l.ok) || !verifyResult.rootSelfOk);
+        const fatal = days <= 0 || notApproved || rotFail ||
+          (verifyResult && (verifyResult.links.some(l => !l.ok) || !verifyResult.rootSelfOk));
+        let reason = '';
+        if (notApproved) reason = 'provisioning metadata NOT_APPROVED';
+        else if (rotFail && rot) reason = 'harvested from ' + rot.stateName + ' boot state';
+        else if (sigBad) reason = 'chain signature verification failed';
+        else if (days <= 0) reason = 'the chain has expired';
+
+        const v = document.getElementById('verdict');
+        v.className = fatal ? 'stamp fail animate' : 'stamp pass animate';
+        v.innerHTML = fatal
+          ? 'REJECTED — BURNED<span class="sub">' + esc(reason) + '</span>'
+          : 'PASS — VIABLE<span class="sub">worth testing on-device</span>';
+        document.getElementById('go').disabled = false;
+
+        lastReport.push('VERDICT: ' + (fatal ? 'REJECTED — ' + reason : 'PASS — viable'));
+        lastReport = ['Keybox Forensics report — ' + new Date().toISOString(), 'DeviceID: ' + deviceId, ...lastReport.map(l => '  ' + l)];
+      }, REDUCED ? 0 : 200);
+    }
+  }, afterChain);
 }
 
 /* ── wiring ── */
@@ -801,9 +792,8 @@ document.getElementById('file').addEventListener('change', e => {
   const r = new FileReader(); r.onload = () => { document.getElementById('kbin').value = r.result; validate(r.result); };
   r.readAsText(f);
 });
-let lastReport = '';
 document.getElementById('copyreport').addEventListener('click', () => {
-  const txt = lastReport || 'Run a diagnostic first.';
+  const txt = lastReport.length ? lastReport.join('\n') : 'Run a diagnostic first.';
   navigator.clipboard.writeText(txt).then(() => {
     const b = document.getElementById('copyreport');
     b.textContent = 'Copied ✓';
