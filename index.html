@@ -236,6 +236,12 @@
     <div class="register" id="reg-claim">
       <span class="regname">Claim cross-check</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
+    <div class="register" id="reg-sig">
+      <span class="regname">Chain signatures</span><span class="leader"></span><span class="regval mono neutral">—</span>
+    </div>
+    <div class="register" id="reg-sig">
+      <span class="regname">Chain signatures</span><span class="leader"></span><span class="regval mono neutral">—</span>
+    </div>
   </section>
 
   <div class="verdict" id="verdict" role="status" aria-live="polite"></div>
@@ -297,17 +303,27 @@ function parseCert(derBytes) {
   const certSeq = top.tlv(0x30);               // Certificate SEQUENCE
   const tbsBytes = certSeq.val;                // its FIRST child = TBSCertificate
   const w = der(certSeq.val); w.seek(0);
-  const tbs = w.tlv(0x30);                     // first child = TBSCertificate
+  const seqStart = w.pos();
+  const tbs = w.tlv(0x30);                     // first child = TBSCertificate (raw TLV kept)
+  const tbsRaw = certSeq.val.subarray(seqStart, w.pos());
   const tw = der(tbs.val); tw.seek(0);         // now walk TBS children
   let serial = null, notBefore = null, notAfter = null, extensions = [];
-  let seqCount = 0, sawVersion = false;
+  let seqCount = 0, sawVersion = false, spkiRaw = null, sigAlgOid = '', sigRaw = null;
   while (tw.pos() < tbs.val.length) {
     const before = tw.pos();
     const t = tw.tlv();
     if (t.tag === 0xa0 && !sawVersion) sawVersion = true;       // [0] explicit version
     else if (t.tag === 0x02 && !sawVersion) { serial = t.val; } // (defensive) bare serial
     else if (t.tag === 0x02 && sawVersion) serial = t.val;      // serialNumber
-    else if (t.tag === 0x30) seqCount++;                        // sigAlg, issuer, validity, subject, spki
+    else if (t.tag === 0x30) {
+      seqCount++;                                               // sigAlg, issuer, validity, subject, spki
+      if (seqCount === 1) {                                     // signatureAlgorithm → its OID
+        const sa = der(t.val);
+        const oidT = sa.tlv(0x06);
+        sigAlgOid = oidBytes(oidT.val);
+      }
+      if (seqCount === 5) spkiRaw = tbs.val.subarray(before, tw.pos());  // SPKI raw TLV within TBS content
+    }
     else if (t.tag === 0xa3) {                                  // [3] extensions
       const seqw = der(t.val);
       const exts = seqw.tlv(0x30);              // Extensions SEQUENCE
@@ -333,7 +349,13 @@ function parseCert(derBytes) {
     if (tw.pos() <= before) throw new Error('DER walk stalled');
   }
   if (serial === null) throw new Error('serial not found');
-  return { serial, notBefore, notAfter, extensions };
+  // signatureValue: deterministic walk — TBS, then sigAlg, then BIT STRING
+  const sw = der(certSeq.val); sw.seek(0);
+  sw.tlv(0x30);                                                // TBSCertificate
+  sw.tlv(0x30);                                                // signatureAlgorithm
+  const sigT = sw.tlv(0x03);                                   // signatureValue
+  sigRaw = sigT.val.subarray(1);                               // strip unused-bits byte
+  return { serial, notBefore, notAfter, extensions, tbsRaw, spkiRaw, sigAlgOid, sigRaw, rawDer: derBytes };
 }
 
 function cborTexts(raw) {
@@ -484,6 +506,79 @@ function findIdentityTags(teeVal) {
     if (ID_TAG_NAMES[c.tagNum]) ids.push(ID_TAG_NAMES[c.tagNum]);
   }
   return ids;
+}
+
+
+const GOOGLE_ROOT_FPS = ['6d9db4ce6c5c0b293166d08986e05774a8776ceb525d9e4329520de12ba4bcc0'];
+function extHexBytes(u8) { return Array.from(u8, b => b.toString(16).padStart(2, '0')).join(''); }
+function algFromOid(oid) {
+  if (oid.startsWith('1.2.840.10045.4.')) {
+    if (oid === '1.2.840.10045.4.3.3') return { fam: 'ECDSA', hash: 'SHA-384' };
+    if (oid === '1.2.840.10045.4.3.4') return { fam: 'ECDSA', hash: 'SHA-512' };
+    return { fam: 'ECDSA', hash: 'SHA-256' };
+  }
+  if (oid.startsWith('1.2.840.113549.1.1.')) {
+    if (oid === '1.2.840.113549.1.1.5') return { fam: 'RSA', hash: 'SHA-1' };
+    if (oid === '1.2.840.113549.1.1.13') return { fam: 'RSA', hash: 'SHA-512' };
+    return { fam: 'RSA', hash: 'SHA-256' };
+  }
+  return null;
+}
+function curveFromSpki(spki) {
+  const hex = extHexBytes(spki);
+  if (hex.includes('2a8648ce3d030107')) return 'P-256';
+  if (hex.includes('2b81040022')) return 'P-384';
+  if (hex.includes('2b81040023')) return 'P-521';
+  return 'P-256';
+}
+function ecdsaDerToRaw(derSig, outLen) {
+  const sqw = der(derSig);
+  const sigSeq = sqw.tlv(0x30);                                // ECDSA-Sig-Value SEQUENCE
+  const rw = der(sigSeq.val); rw.seek(0);
+  const r = rw.tlv(0x02); const s = rw.tlv(0x02);
+  const pad = v => { let h = extHexBytes(v); h = h.replace(/^00/, ''); return h.padStart(outLen * 2, '0'); };
+  return Uint8Array.from((pad(r.val) + pad(s.val)).match(/.{2}/g).map(x => parseInt(x, 16)));
+}
+async function verifyChain(certs) {
+  const links = [];
+  for (let i = 0; i < certs.length - 1; i++) {
+    const child = certs[i], parent = certs[i + 1];
+    const a = algFromOid(child.sigAlgOid);
+    let ok = false;
+    try {
+      let key;
+      if (a && a.fam === 'ECDSA') {
+        const curve = curveFromSpki(parent.spkiRaw);
+        key = await crypto.subtle.importKey('spki', parent.spkiRaw, { name: 'ECDSA', namedCurve: curve }, false, ['verify']);
+        const outLen = curve === 'P-256' ? 32 : curve === 'P-384' ? 48 : 66;
+        const rawSig = ecdsaDerToRaw(child.sigRaw, outLen);
+        ok = await crypto.subtle.verify({ name: 'ECDSA', hash: a.hash }, key, rawSig, child.tbsRaw);
+      } else if (a && a.fam === 'RSA') {
+        key = await crypto.subtle.importKey('spki', parent.spkiRaw, { name: 'RSASSA-PKCS1-v1_5' }, false, ['verify']);
+        ok = await crypto.subtle.verify({ name: 'RSASSA-PKCS1-v1_5', hash: a.hash }, key, child.sigRaw, child.tbsRaw);
+      }
+    } catch (e) { ok = false; }
+    links.push({ i, ok });
+  }
+  const root = certs[certs.length - 1];
+  let rootSelfOk = false;
+  try {
+    const a = algFromOid(root.sigAlgOid);
+    let key;
+    if (a && a.fam === 'ECDSA') {
+      const curve = curveFromSpki(root.spkiRaw);
+      key = await crypto.subtle.importKey('spki', root.spkiRaw, { name: 'ECDSA', namedCurve: curve }, false, ['verify']);
+      const outLen = curve === 'P-256' ? 32 : curve === 'P-384' ? 48 : 66;
+      const rawSig = ecdsaDerToRaw(root.sigRaw, outLen);
+      rootSelfOk = await crypto.subtle.verify({ name: 'ECDSA', hash: a.hash }, key, rawSig, root.tbsRaw);
+    } else if (a && a.fam === 'RSA') {
+      key = await crypto.subtle.importKey('spki', root.spkiRaw, { name: 'RSASSA-PKCS1-v1_5' }, false, ['verify']);
+      rootSelfOk = await crypto.subtle.verify({ name: 'RSASSA-PKCS1-v1_5', hash: a.hash }, key, root.sigRaw, root.tbsRaw);
+    }
+  } catch (e) { rootSelfOk = false; }
+  const rootFp = root.rawDer ? extHexBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', root.rawDer))) : '';
+  const rootKnown = GOOGLE_ROOT_FPS.includes(rootFp);
+  return { links, rootSelfOk, rootFp, rootKnown };
 }
 
 function decodeRootOfTrust(extVal) {
@@ -675,6 +770,22 @@ const oem = metaTexts.find(t => /^xiaomi$/i.test(t) || /^(google|samsung|oneplus
         lastReport = 'Keybox Validator report — ' + new Date().toISOString() +
           '\nDeviceID: ' + deviceId + '\n' + reportLines.map(l => '  ' + l).join('\n') +
           '\nVERDICT: ' + (fatal ? 'FAIL — ' + reason : 'viable, worth testing');
+
+        // [9] async: verify every chain signature against its parent + pin the Google root
+        verifyChain(certs).then(r => {
+          const badLinks = r.links.filter(l => !l.ok);
+          if (badLinks.length || !r.rootSelfOk) {
+            setReg('reg-sig', 'bad', badLinks.length
+              ? '❌ ' + badLinks.length + ' of ' + r.links.length + ' signature links invalid'
+              : '❌ root self-signature invalid');
+            verdict.className = 'verdict fail';
+            verdict.innerHTML += '<div style="font-size:12.5px;font-weight:400;margin-top:6px">chain signature verification failed</div>';
+          } else {
+            setReg('reg-sig', r.rootKnown ? 'ok' : 'warn',
+              r.rootKnown ? '✓ ' + r.links.length + ' links + Google root verified (Key Attestation CA1)'
+                          : '✓ signatures valid · root not in known list: ' + r.rootFp.slice(0, 16) + '…');
+          }
+        }).catch(e => setReg('reg-sig', 'neutral', 'signature check unavailable: ' + esc(e.message)));
       }, REDUCED ? 0 : 240);
     }
   }, REDUCED ? 0 : Math.max(400, perNode * nodes.length * 0.6));
