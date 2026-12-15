@@ -492,6 +492,7 @@ function teeChildren(teeContentBytes) {
   return out;
 }
 
+function extHex(arr) { return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join(''); }
 const ID_TAG_NAMES = { 710: 'brand', 711: 'device', 712: 'product', 713: 'serial', 714: 'IMEI', 715: 'MEID' };
 
 function findIdentityTags(teeVal) {
