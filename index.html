@@ -215,6 +215,9 @@
     <div class="register" id="reg-rkp">
       <span class="regname">Provisioning metadata</span><span class="leader"></span><span class="regval mono neutral">—</span>
     </div>
+    <div class="register" id="reg-rot">
+      <span class="regname">Embedded root of trust</span><span class="leader"></span><span class="regval mono neutral">—</span>
+    </div>
   </section>
 
   <div class="verdict" id="verdict" role="status" aria-live="polite"></div>
@@ -412,9 +415,39 @@ function validate(xmlText) {
   const meta = leaf.extensions.find(e => e.oid === '1.3.6.1.4.1.11129.2.1.30');
   const hasAtt = leaf.extensions.some(e => e.oid === '1.3.6.1.4.1.11129.2.1.17');
   const metaTexts = meta ? cborTexts(meta.value) : [];
-  const oem = metaTexts.find(t => /^xiaomi$/i.test(t) || /^(google|samsung|oneplus|huawei|motorola|sony|oppo|vivo|realme|asus|nothing|honor|lenovo)$/i.test(t));
+  function decodeRootOfTrust(extVal) {
+  try {
+    const kdw = der(extVal);
+    const kdesc = kdw.tlv(0x30);                     // KeyDescription SEQUENCE
+    const kids = der(kdesc.val); kids.seek(0);
+    let lastSeq = null;
+    while (kids.pos() < kdesc.val.length) {
+      const before = kids.pos();
+      const t = kids.tlv();
+      if (t.tag === 0x30) lastSeq = t.val;
+      if (kids.pos() <= before) break;
+    }
+    if (lastSeq === null) return null;               // teeEnforced = last SEQ child
+    const hex = Array.from(lastSeq, b => b.toString(16).padStart(2, '0')).join('');
+    const m = hex.match(/30([0-9a-f]{2})(0420[0-9a-f]{64}0101[0-9a-f]{2}0a01[0-9a-f]{2}0420[0-9a-f]{64})/);
+    if (!m) return null;
+    const body = m[2];
+    const vbk = body.slice(4, 68);
+    const locked = body.slice(72, 74) !== '00';
+    const state = parseInt(body.slice(78, 80), 16);
+    const names = ['verified', 'self-signed', 'unverified', 'failed'];
+    return {
+      vbk, locked, state,
+      stateName: names[state] || ('state ' + state),
+      allZeroKey: /^0+$/.test(vbk)
+    };
+  } catch (e) { return null; }
+}
+const oem = metaTexts.find(t => /^xiaomi$/i.test(t) || /^(google|samsung|oneplus|huawei|motorola|sony|oppo|vivo|realme|asus|nothing|honor|lenovo)$/i.test(t));
   const notApproved = metaTexts.some(t => t.toUpperCase() === 'NOT_APPROVED');
   const approved = metaTexts.some(t => t.toUpperCase() === 'APPROVED');
+  const att = leaf.extensions.find(e => e.oid === '1.3.6.1.4.1.11129.2.1.17');
+  const rot = att && att.value ? decodeRootOfTrust(att.value) : null;
 
   // build rail (dimmed), then resolve
   const rail = document.getElementById('rail');
@@ -478,7 +511,7 @@ function validate(xmlText) {
     setTimeout(() => {
       if (!meta) {
         setReg('reg-rkp', 'neutral', 'no 2.1.30 extension — classic factory keybox');
-        return finish();
+        return rotStep();
       }
       let cls = 'ok', msg = '✓ status: APPROVED';
       if (notApproved) { cls = 'bad'; msg = '❌ NOT_APPROVED'; }
@@ -486,17 +519,37 @@ function validate(xmlText) {
       if (oem) msg += ' · harvested from ' + esc(oem);
       if (notApproved || oem) cls = notApproved ? 'bad' : 'warn';
       setReg('reg-rkp', cls, msg);
-      finish();
+      rotStep();
     }, REDUCED ? 0 : 500);
+
+    let rotFail = false;
+    function rotStep() {
+      setTimeout(() => {
+        if (!rot) {
+          setReg('reg-rot', 'neutral', 'no embedded KeyDescription on leaf');
+          return finish();
+        }
+        const bad = rot.state !== 0 || !rot.locked;
+        setReg('reg-rot', bad ? 'bad' : 'ok',
+          (bad ? '❌ ' : '✓ ') + rot.stateName + ' boot state · locked: ' + (rot.locked ? 'yes' : 'no') +
+          (rot.allZeroKey ? ' · verifiedBootKey: zeroed' : ''));
+        rotFail = bad;
+        finish();
+      }, REDUCED ? 0 : 160);
+    }
 
     function finish() {
       setTimeout(() => {
         document.getElementById('go').disabled = false;
-        const fatal = days <= 0 || notApproved ||
+        const fatal = days <= 0 || notApproved || rotFail ||
           certs.some(c => STATUS && STATUS.entries[extHex(c.serial).replace(/^00/, '')]);
         verdict.className = 'verdict ' + (fatal ? 'fail' : 'pass');
+        let reason = '';
+        if (notApproved) reason = 'provisioning metadata says NOT_APPROVED';
+        else if (rotFail && rot) reason = 'leaf was provisioned from a device in ' + rot.stateName + ' boot state';
+        else if (days <= 0) reason = 'the chain has expired';
         verdict.innerHTML = fatal
-          ? 'Device / strong integrity will fail — treat this keybox as burned'
+          ? 'Device / strong integrity will fail — ' + reason
           : 'Viable — this keybox is worth testing on-device';
         if (!fatal && oem) {
           verdict.innerHTML += '<div style="font-size:12.5px;font-weight:400;color:var(--dim);margin-top:6px">' +
